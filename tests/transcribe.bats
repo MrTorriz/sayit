@@ -3,6 +3,8 @@
 # curl and whisper-cli replaced by PATH/env stubs — no network, no daemon,
 # no model and no .env is ever touched.
 
+load helpers
+
 setup() {
     # The Linux code path on any host: the scripts branch on OSTYPE, which
     # bash takes from the environment. tests/mac.bats covers macOS.
@@ -164,7 +166,7 @@ EOF
 @test "AUDIO_CTX_ADAPTIVE sizes the window in multiples of 256, and only when set" {
     head -c 64044 /dev/zero > "$WAV"    # 2 s
     run "$TRANSCRIBE" "$WAV"
-    ! grep -q 'audio_ctx' "$STUB_CTL/curl.args"
+    refute grep -q 'audio_ctx' "$STUB_CTL/curl.args"
     AUDIO_CTX_ADAPTIVE=1 run "$TRANSCRIBE" "$WAV"
     [ "$output" = "daemon text from server" ]
     grep -q -- '--form-string audio_ctx=512 ' "$STUB_CTL/curl.args"
@@ -173,7 +175,7 @@ EOF
     grep -q -- '--form-string audio_ctx=768 ' "$STUB_CTL/curl.args"
     head -c 800044 /dev/zero > "$WAV"   # 25 s -> the full window
     AUDIO_CTX_ADAPTIVE=1 run "$TRANSCRIBE" "$WAV"
-    ! grep -q 'audio_ctx' "$STUB_CTL/curl.args"
+    refute grep -q 'audio_ctx' "$STUB_CTL/curl.args"
     [ "$(grep -c . "$STUB_CTL/curl.calls")" -eq 4 ]   # never a retry
 }
 

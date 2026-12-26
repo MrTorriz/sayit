@@ -5,6 +5,8 @@
 # theme icons on the developer machine can never leak in. Synthetic PCM only,
 # no microphone, no real OSD, no real window.
 
+load helpers
+
 setup() {
     SANDBOX="$BATS_TEST_TMPDIR/sandbox"
     mkdir -p "$SANDBOX"
@@ -85,6 +87,8 @@ EOF
 
 teardown() {
     pkill -f "$STUBBIN/pw-cat" 2>/dev/null || true
+    # Left behind by a test that failed half-way, it would keep bats waiting.
+    [[ -z "${RESIDENT:-}" ]] || kill "$RESIDENT" 2>/dev/null || true
     sleep 0.2
 }
 
@@ -106,7 +110,7 @@ install_icons() {
     run "$METER"
     [ "$status" -eq 0 ]
     grep -q "overlay-start" "$STUB_CTL/calls.log"
-    ! grep -q "showText" "$STUB_CTL/calls.log"
+    refute grep -q "showText" "$STUB_CTL/calls.log"
     ! grep -q "osdService.hide" "$STUB_CTL/calls.log"
 }
 
@@ -116,7 +120,7 @@ install_icons() {
     touch "$STUB_CTL/pw-cat.loud"
     run "$METER"
     [ "$status" -eq 0 ]
-    ! grep -q "overlay-start" "$STUB_CTL/calls.log"
+    refute grep -q "overlay-start" "$STUB_CTL/calls.log"
     grep -q "showText sayit-level-7 sayit" "$STUB_CTL/calls.log"
 }
 
@@ -159,9 +163,10 @@ install_icons() {
     mpid=$!
     sleep 1
     kill "$mpid"
-    wait "$mpid" 2>/dev/null || true
+    # Not "wait": it returns only once the meter is gone, so a meter that
+    # ignored the signal would hang the test instead of failing it.
     sleep 0.5
-    ! kill -0 "$mpid" 2>/dev/null
+    refute kill -0 "$mpid" 2>/dev/null
     [ -f "$STUB_CTL/pw-cat.pid" ]
     ! kill -0 "$(cat "$STUB_CTL/pw-cat.pid")" 2>/dev/null
 }
@@ -176,7 +181,7 @@ install_icons() {
     sleep 0.5
     [ -f "$STUB_CTL/pw-cat.pid" ]
     [ -f "$STUB_CTL/overlay.pid" ]
-    ! kill -0 "$(cat "$STUB_CTL/pw-cat.pid")" 2>/dev/null
+    refute kill -0 "$(cat "$STUB_CTL/pw-cat.pid")" 2>/dev/null
     ! kill -0 "$(cat "$STUB_CTL/overlay.pid")" 2>/dev/null
 }
 
@@ -271,7 +276,7 @@ start_resident() {
     touch "$STUB_CTL/pw-cat.loud"
     run "$METER"
     [ "$status" -eq 0 ]
-    ! grep -q "overlay-start" "$STUB_CTL/calls.log"
+    refute grep -q "overlay-start" "$STUB_CTL/calls.log"
     grep -q "pw-cat" "$STUB_CTL/calls.log"
     kill "$RESIDENT" 2>/dev/null || true
     [ -s "$STUB_CTL/fifo.out" ]             # the audio reached the pill

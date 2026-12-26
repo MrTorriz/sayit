@@ -4,6 +4,8 @@
 # HOME/XDG paths and --skip flags, so no package manager, network, build or
 # real configuration is ever touched.
 
+load helpers
+
 setup() {
     # The Linux code path on any host: the scripts branch on OSTYPE, which
     # bash takes from the environment. tests/mac.bats covers macOS.
@@ -146,7 +148,7 @@ STUB
     printf 'abc' > "$BATS_TEST_TMPDIR/model.partial"
     local good=ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad
     PATH="$bin:$PATH" verify_sha256 "$BATS_TEST_TMPDIR/model.partial" "$good"
-    ! PATH="$bin:$PATH" verify_sha256 "$BATS_TEST_TMPDIR/model.partial" "${good/ba78/0000}"
+    PATH="$bin:$PATH" refute verify_sha256 "$BATS_TEST_TMPDIR/model.partial" "${good/ba78/0000}"
     ! PATH="$bin:$PATH" verify_sha256 "$BATS_TEST_TMPDIR/missing" "$good"
 }
 
