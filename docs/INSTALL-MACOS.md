@@ -458,7 +458,7 @@ The menu itself:
   ⌘+ and ⌘− change the text size.
 - **Paste Last Dictation** — pastes the newest history entry again into the
   window in front (`sayit-history --inject last`), for a paste that went to the
-  wrong place.
+  wrong place. Grey when the text of that entry is not kept.
 - **Learn From Selection…** — see [Learning from your corrections](#learning-from-your-corrections).
 - **Settings…** (⌘,) — see [The Settings window](#the-settings-window).
 - **Quit Sayit** — a clean exit, after which launchd leaves Sayit stopped until
@@ -480,12 +480,19 @@ comes first in **System Settings > General > Language & Region**.
 
 | Tab | What it holds |
 | --- | --- |
-| General | The trigger and a second trigger, each with **Record…**, the mode, keeping the button from other apps, the typing speed to compare with and a daily word goal |
+| General | The trigger and a second trigger, each with **Record…**, the mode, keeping the button from other apps, the typing speed to compare with, a daily word goal and how long the text of your dictations is kept |
 | Dictation | The microphone, sound while recording, the model, language, search width, spoken punctuation, transcribing while recording, quicker short dictations and the words to expect (`INITIAL_PROMPT`); under **Models**, the KB-Whisper models to download and use; the indicator |
 | Text | The wordlist and snippets, and how long the previous clipboard waits before it is put back |
 | Apps | A language, words to expect and spoken punctuation of its own for an app |
 | Appearance | Text size, accent colour, light or dark, glass or solid cards, the glow, and which parts and tiles the Statistics window shows, in which order |
 | Advanced | The transcription server, the trigger probe, the permissions, **Edit .env…** and **Show History in Finder** |
+
+**Keep the text of dictations** (`HISTORY_TEXT_DAYS`, and `HISTORY=0` for
+**Never**) removes the text from the history after the time you choose and
+leaves the numbers, so the statistics stay the same. It applies at once, also
+to what is already there; Sayit says how many dictations that is and asks
+first, because it cannot be undone. See
+[How long text is kept](CONFIGURATION.md#how-long-text-is-kept).
 
 **Sound while recording** (`MEDIA_WHILE_RECORDING`) gets the Mac's sound out
 of the way while you speak, and puts back what it changed afterwards. **Turn
@@ -516,7 +523,8 @@ the selection, finds the dictation it came from among the last day's history,
 and lists each replaced word or phrase (up to three words) as a rule to tick.
 The ticked ones go into the wordlist through `bin/sayit-learn` and fix the
 same words from the next dictation on. Numbers, changes of case only and single
-common words are left out. Nothing is read unless you choose the item.
+common words are left out. Nothing is read unless you choose the item. It
+needs the text of the dictation, so it does not work with `HISTORY=0`.
 
 ## The daemon and the LaunchAgents
 
@@ -628,6 +636,7 @@ The commands are the Linux ones:
 ./bin/sayit-history --stat 7d    # words, speaking WPM, time saved vs typing
 ./bin/sayit-history --copy 175   # copy entry 175 to the clipboard (pbcopy)
 ./bin/sayit-history --inject 175 # re-inject entry 175 into the focused window
+./bin/sayit-history --prune      # remove the text past its time
 ```
 
 History lives in `~/.local/share/sayit/history.jsonl` and the wordlist in

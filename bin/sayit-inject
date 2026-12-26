@@ -36,6 +36,10 @@
 #   XWayland windows and reports false success elsewhere).
 #   ydotool talks to ydotoold via YDOTOOL_SOCKET (default /run/.ydotool_socket).
 #
+#   With HISTORY=0 in the environment (bin/sayit passes it on) there is no
+#   history to recover a dictation from. When no injector works the text is
+#   then left on the clipboard instead, and stays there (exit 4).
+#
 #   macOS: hands the text on stdin to Sayit.app's sayit-paste - clipboard plus
 #   Cmd+V with the previous clipboard restored, or Unicode typing with
 #   INJECT_METHOD=type. Without the Accessibility permission the text is left
@@ -48,9 +52,10 @@
 #   0  Text injected
 #   1  No injector succeeded. The text is echoed to stdout only on an
 #      interactive terminal — never into pipelines/journals (it remains
-#      recoverable via sayit-history --inject).
+#      recoverable via sayit-history --inject, except with HISTORY=0).
 #   2  macOS: no Accessibility permission; the text is on the clipboard
 #   3  macOS: Secure Input was on; the text is on the clipboard
+#   4  Linux, HISTORY=0: no injector succeeded; the text is on the clipboard
 
 set -euo pipefail
 
@@ -180,9 +185,12 @@ inject_clipboard() {
             wl-copy --primary --clear 2>/dev/null || true
         fi
     ) &
+    restore_pid=$!
+    restore_file="$saved"
     disown
     return $rc
 }
+restore_pid="" restore_file=""
 
 if inject_clipboard; then
     exit 0
@@ -206,12 +214,35 @@ if command -v wtype >/dev/null && attempt wtype -- "$TEXT"; then
     exit 0
 fi
 
+# Leave the text on the clipboard for good: the previous one must not come
+# back over it a second from now.
+leave_on_clipboard() {
+    command -v wl-copy >/dev/null || return 1
+    if [[ -n "$restore_pid" ]]; then kill "$restore_pid" 2>/dev/null || true; fi
+    if [[ -n "$restore_file" ]]; then rm -f "$restore_file"; fi
+    local TMPDIR="${XDG_RUNTIME_DIR:-${TMPDIR:-/tmp}}"
+    export TMPDIR
+    # The restore would have cleared the primary selection too.
+    if [[ -n "$restore_pid" ]]; then wl-copy --primary --clear 2>/dev/null || true; fi
+    printf '%s' "$TEXT" | wl-copy --type 'text/plain;charset=utf-8' 2>/dev/null
+}
+
+where="The text is saved in history: sayit-history --inject"
+rc=1
+if [[ "${HISTORY:-1}" == 0 ]]; then
+    if leave_on_clipboard; then
+        where="The text is on the clipboard."
+        rc=4
+    else
+        where="The text is not saved anywhere (HISTORY=0)."
+    fi
+fi
 echo "No text injector succeeded — check that ydotool.service is running" \
      "(systemctl status ydotool) or install wl-clipboard/wtype/xdotool." \
-     "The text is saved in history: sayit-history --inject" >&2
+     "$where" >&2
 # Print the text only on an interactive terminal. Under Solaar/systemd,
 # stdout feeds the journal — dictated content must never end up there.
 if [[ -t 1 ]]; then
     echo "$TEXT"
 fi
-exit 1
+exit "$rc"

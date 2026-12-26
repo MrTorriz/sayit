@@ -2,7 +2,8 @@
 // a text editor.
 //
 // Five tabs in the toolbar, as macOS's own settings windows have them:
-// General (the trigger, the statistics' typing speed and goal), Dictation
+// General (the trigger, the statistics' typing speed and goal, how long the
+// text of a dictation is kept), Dictation
 // (microphone, model, language, the indicator), Text (wordlist, snippets,
 // pasting), Appearance (Look.swift) and Advanced (the transcription server,
 // the trigger probe, the files).
@@ -63,6 +64,10 @@ final class EnvSettings: ObservableObject {
     }
 
     func write(_ key: String, _ rendered: String) { write([(key: key, rendered: rendered)]) }
+
+    var textRetention: TextRetention {
+        TextRetention(history: string("HISTORY"), days: string("HISTORY_TEXT_DAYS"))
+    }
 
     func toggle(_ key: String, _ fallback: Bool) -> Binding<Bool> {
         Binding(get: { self.flag(key, fallback) }, set: { self.write(key, $0 ? "1" : "0") })
@@ -324,7 +329,58 @@ private struct GeneralPane: View {
                         value: $look.dailyGoal, in: 250...50_000, step: 250)
             }
         }
+        Section("History") { retention }
         if let error = env.error { Section { Text(error).foregroundStyle(.red) } }
+    }
+
+    @ViewBuilder private var retention: some View {
+        let current = env.textRetention
+        let days = env.string("HISTORY_TEXT_DAYS")
+        VStack(alignment: .leading, spacing: 4) {
+            Picker("Keep the text of dictations", selection: Binding(get: { current }, set: { keep($0) })) {
+                ForEach(TextRetention.choices, id: \.self) { Text(title($0)).tag($0) }
+                if !TextRetention.choices.contains(current) { Text(title(current)).tag(current) }
+            }
+            if current != .never, !TextRetention.isValid(days: days) {
+                Text(L("HISTORY_TEXT_DAYS=\"%@\" is not a number of days, so all text is kept.", days))
+                    .foregroundStyle(.red).font(.callout)
+            }
+            Help("After that only the numbers stay: when, how long, how many words and in which app. The statistics "
+                 + "are the same. With Never, Paste Last Dictation and Learn From Selection have no text to work with, "
+                 + "and a paste that fails cannot be recovered.")
+        }
+    }
+
+    private func title(_ choice: TextRetention) -> String {
+        switch choice {
+        case .forever: return L("Forever")
+        case .days(365): return L("1 year")
+        case .days(let n): return L(n == 1 ? "%d day" : "%d days", n)
+        case .never: return L("Never")
+        }
+    }
+
+    /// Saves the choice, which the app applies at once. Text that would go
+    /// with it is asked about first: it cannot be brought back.
+    private func keep(_ choice: TextRetention) {
+        // Not inside the picker's own update: the question runs a modal loop.
+        DispatchQueue.main.async {
+            let history = History.parse(FileManager.default.contents(atPath: History.path) ?? Data())
+            let count = choice.expired(history.entries, now: Date())
+            guard count == 0 || confirmRemoval(count) else { return env.objectWillChange.send() }
+            env.write([(key: "HISTORY", rendered: choice.history),
+                       (key: "HISTORY_TEXT_DAYS", rendered: "\"\(choice.textDays)\"")])
+        }
+    }
+
+    private func confirmRemoval(_ count: Int) -> Bool {
+        let alert = NSAlert()
+        alert.messageText = L(count == 1 ? "Remove the text of %@ dictation?" : "Remove the text of %@ dictations?",
+                              count.formatted(.number.locale(statsLocale)))
+        alert.informativeText = L("It goes from the history at once and cannot be brought back.")
+        alert.addButton(withTitle: L("Remove Text")).hasDestructiveAction = true
+        alert.addButton(withTitle: L("Cancel")).keyEquivalent = "\u{1b}"
+        return alert.runModal() == .alertFirstButtonReturn
     }
 }
 

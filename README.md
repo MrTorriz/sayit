@@ -179,6 +179,7 @@ promise which one recognises a given sentence best.
 | Snippets, spoken punctuation | Yes | Yes | Not yet |
 | Settings | Settings window, or `.env` | `.env` | `.env` |
 | Per-app language and words | Yes | No | No |
+| How long text is kept | Until you clear it, a number of days, or not at all | The same | The same |
 | Statistics | Statistics window, and `sayit-history --stat` | `sayit-history --stat` | `sayit-history.ps1 -Stat` |
 | Starts at login | LaunchAgents | systemd user services | Logon task |
 
@@ -191,6 +192,7 @@ promise which one recognises a given sentence best.
 | Check installation | `./bin/sayit doctor` | `.\win\sayit-doctor.ps1` |
 | Show history | `./bin/sayit-history` | `.\win\sayit-history.ps1` |
 | Show statistics | `./bin/sayit-history --stat` | `.\win\sayit-history.ps1 -Stat` |
+| Remove text past its time | `./bin/sayit-history --prune` | `.\win\sayit-history.ps1 -Prune` |
 | Teach a replacement | `./bin/sayit-learn "get hub" "GitHub"` | `.\win\sayit-learn.ps1 "get hub" "GitHub"` |
 | Save a snippet | a line in `~/.config/sayit/snippets.tsv` | — |
 
@@ -240,8 +242,10 @@ unless `SEGMENT_WHILE_RECORDING=1` (macOS) transcribes them while you speak.
 ## Privacy
 
 Audio is processed locally and recordings are temporary files, removed after
-processing. Dictated text is kept in a local history file, and delivery can
-pass through the clipboard. The [security guide](SECURITY.md) lists storage
+processing. Dictated text is kept in a local history file until you clear it;
+`HISTORY_TEXT_DAYS=30` removes the text after 30 days and `HISTORY=0` never
+saves it, and [the statistics work either way](docs/CONFIGURATION.md#how-long-text-is-kept).
+Delivery can pass through the clipboard. The [security guide](SECURITY.md) lists storage
 paths, retention, clipboard handling and what diagnostics may reveal.
 
 An optional text-cleanup step on Linux and macOS (`LLM_CLEANUP=1`, off by

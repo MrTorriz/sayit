@@ -367,3 +367,18 @@ EOF
     [[ "$output" != *"  ok    "* ]]
     [[ "$output" == *"0 failure(s)"* ]]
 }
+
+@test "the doctor says how long text is kept, and warns about a value it cannot read" {
+    unset HISTORY HISTORY_TEXT_DAYS
+    doctor
+    [[ "$output" == *"--    the text of dictations is kept until you clear it"* ]]
+    echo 'HISTORY_TEXT_DAYS=30' > "$SANDBOX/.env"
+    doctor
+    [[ "$output" == *"ok    the text of dictations is kept for 30 day(s)"* ]]
+    echo 'HISTORY_TEXT_DAYS=30d' > "$SANDBOX/.env"
+    doctor --quiet
+    [[ "$output" == *"warn  HISTORY_TEXT_DAYS is not a number of days"* ]]
+    echo 'HISTORY=0' > "$SANDBOX/.env"
+    doctor
+    [[ "$output" == *"ok    the text of dictations is not kept (HISTORY=0)"* ]]
+}

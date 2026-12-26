@@ -11,7 +11,7 @@ setup() {
     export OSTYPE=darwin27
     unset AUDIO_SOURCE MAX_RECORD_SECONDS INJECT_METHOD RECORDING_INDICATOR \
           MODEL_PATH SAYIT_MODEL WORDLIST INITIAL_PROMPT SAYIT_DAEMON_LOG XDG_STATE_HOME \
-          SEGMENT_WHILE_RECORDING SAYIT_SEGMENTS 2>/dev/null || true
+          SEGMENT_WHILE_RECORDING SAYIT_SEGMENTS HISTORY HISTORY_TEXT_DAYS 2>/dev/null || true
 
     SANDBOX="$BATS_TEST_TMPDIR/repo"
     mkdir -p "$SANDBOX"
@@ -854,6 +854,28 @@ EOF
     [ "$status" -eq 0 ]
     [[ "$output" == *"Copied to clipboard"* ]]
     [ "$(cat "$STUB_CTL/pbcopy.in")" = "kopiera åäö text" ]
+}
+
+@test "HISTORY=0: a paste that failed on macOS says that the text is not kept" {
+    sayit_sandbox
+    printf 'HISTORY=0\n' > "$SANDBOX/.env"
+    printf 'helt hemligt' > "$STUB_CTL/transcribe.text"
+    echo 1 > "$STUB_CTL/paste.exit"
+    "$SAYIT" start
+    "$SAYIT" stop
+    [ "$(cat "$STATUS")" = $'Injection failed, and the text is not kept (HISTORY=0)\nerror' ]
+    run cat "$XDG_DATA_HOME/sayit/history.jsonl"
+    [[ "$output" == *'"words": 2'* ]]
+    [[ "$output" != *hemligt* ]]
+}
+
+@test "the statuses HISTORY=0 brings have a Swedish translation" {
+    strings="$BATS_TEST_DIRNAME/../mac/Resources/sv.lproj/Localizable.strings"
+    for status in "Not pasted — the text is on the clipboard, paste it yourself" \
+                  "Injection failed, and the text is not kept (HISTORY=0)"; do
+        grep -qF "notify \"$status\"" "$SANDBOX/bin/sayit"
+        grep -qF "\"$status\" = " "$strings"
+    done
 }
 
 # --- test-pipeline ----------------------------------------------------------

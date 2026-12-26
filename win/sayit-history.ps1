@@ -7,6 +7,8 @@
 #   .\sayit-history.ps1 -Stat -Period 7d   same, limited to a period: Nd, Nh, Nm
 #   .\sayit-history.ps1 -Copy 12        copy entry 12 to the clipboard
 #   .\sayit-history.ps1 -Inject 12      re-inject entry 12 into the focused window
+#   .\sayit-history.ps1 -Prune          remove the text HISTORY_TEXT_DAYS or
+#                                      HISTORY=0 says not to keep, now
 #   .\sayit-history.ps1 -Clear          empty the history file
 #
 # Arguments:
@@ -15,23 +17,30 @@
 #   -Period <P>  with -Stat only; N followed by d (days), h (hours) or m (minutes)
 #   -Copy <N>    absolute line number of the entry to put on the clipboard
 #   -Inject <N>  absolute line number of the entry to hand to sayit-inject.ps1
+#   -Prune       apply HISTORY_TEXT_DAYS and HISTORY, and print what went
 #   -Clear       truncate the history file
 #
 # Numbering: the listing shows each entry's ABSOLUTE 1-based line number in the
 # history file, so the same N works directly with -Copy and -Inject.
 #
+# Retention: HISTORY_TEXT_DAYS and HISTORY in .env say how long the text of a
+# dictation is kept (lib\history.ps1). Every run applies them first, as every
+# dictation does. An entry without its text is still listed and counted, but has
+# nothing for -Copy and -Inject.
+#
 # Data source:
 #   %LOCALAPPDATA%\sayit\history.jsonl - one JSON object per line, fields
-#   time (local ISO-8601 to seconds), seconds, words, text. Same format as the
-#   Linux side, so a history file is portable between the two.
+#   time (local ISO-8601 to seconds), seconds, words, text - the text only while
+#   it is kept. Same format as the Linux side, so a history file is portable
+#   between the two.
 #
 # A corrupt line (a crash mid-append, a manual edit) is skipped and counted;
 # the count goes to stderr, never the content. Blank lines are skipped silently.
 #
 # Exit codes:
 #   0  Success, including an empty history
-#   1  Unknown or conflicting arguments, an invalid entry number, or a corrupt
-#      entry requested by -Copy or -Inject
+#   1  Unknown or conflicting arguments, an invalid entry number, or an entry
+#      that is corrupt or has no text requested by -Copy or -Inject
 
 [CmdletBinding()]
 param(
@@ -40,6 +49,7 @@ param(
     [string]$Period,
     [string]$Copy,
     [string]$Inject,
+    [switch]$Prune,
     [switch]$Clear
 )
 
@@ -47,6 +57,7 @@ Set-StrictMode -Version 2.0
 $ErrorActionPreference = 'Stop'
 
 . "$PSScriptRoot\lib\common.ps1"
+. "$PSScriptRoot\lib\history.ps1"
 Initialize-SayitDirs
 
 # Transcribed text is not ASCII, and neither is the ellipsis used for
@@ -67,6 +78,7 @@ $modes = @()
 if ($Stat)   { $modes += '-Stat' }
 if ($Copy)   { $modes += '-Copy' }
 if ($Inject) { $modes += '-Inject' }
+if ($Prune)  { $modes += '-Prune' }
 if ($Clear)  { $modes += '-Clear' }
 if ($Count)  { $modes += 'count' }
 if ($modes.Count -gt 1) {
@@ -80,40 +92,13 @@ if ($Period -and -not $Stat) {
 
 # --- Reading ----------------------------------------------------------------
 
-# The leading comma keeps the pipeline from unrolling the array: an empty
-# history would otherwise come back as $null and strict mode would then reject
-# every .Count on it.
 function Get-HistoryLines {
-    if (-not (Test-Path -LiteralPath $historyFile)) { return ,@() }
     try {
-        return ,[System.IO.File]::ReadAllLines($historyFile, [System.Text.UTF8Encoding]::new($false))
+        return ,(Read-HistoryLines -Path $historyFile)
     } catch {
         Write-Stderr ("Could not read the history file: {0}" -f $_.Exception.Message)
         exit 1
     }
-}
-
-# ConvertFrom-Json throws on malformed JSON, and a valid JSON scalar or array is
-# just as unusable here as a broken line. Both come back as $null.
-function ConvertTo-Entry {
-    param([Parameter(Mandatory)][AllowEmptyString()][string]$Line)
-    try {
-        $obj = $Line | ConvertFrom-Json
-    } catch {
-        return $null
-    }
-    if ($null -eq $obj -or $obj -isnot [System.Management.Automation.PSCustomObject]) { return $null }
-    return $obj
-}
-
-# Strict mode turns a missing property into a terminating error, so every field
-# read goes through here.
-function Get-Field {
-    param($Entry, [Parameter(Mandatory)][string]$Name, $Default)
-    if ($null -eq $Entry) { return $Default }
-    $prop = $Entry.PSObject.Properties[$Name]
-    if ($null -eq $prop -or $null -eq $prop.Value) { return $Default }
-    return $prop.Value
 }
 
 function Get-EntryText {
@@ -135,7 +120,7 @@ function Get-EntryText {
     }
     $text = Get-Field -Entry $entry -Name 'text' -Default $null
     if ($null -eq $text) {
-        Write-Stderr "Entry on line $n has no text field"
+        Write-Stderr "The text on line $n is not kept (HISTORY, HISTORY_TEXT_DAYS)"
         exit 1
     }
     return [string]$text
@@ -161,9 +146,40 @@ function ConvertTo-Double {
 # --- Commands ---------------------------------------------------------------
 
 if ($Clear) {
-    Write-Utf8Text -Path $historyFile -Text ''
+    Clear-HistoryFile -Path $historyFile
     'History cleared'
     exit 0
+}
+
+$cfg = Import-DotEnv
+$retention = Get-HistoryRetention -Env $cfg
+# It removes nothing, which has to be said: the text is still there.
+if ($retention.KeepText -and $retention.Invalid) {
+    Write-Stderr ('Warning: HISTORY_TEXT_DAYS={0} is not a number of days (1 or more); all text is kept' -f $retention.Invalid)
+}
+$applies = -not $retention.KeepText -or $retention.Days -ge 1
+
+if ($Prune) {
+    if (-not $applies) {
+        'Nothing to remove: all text is kept (HISTORY, HISTORY_TEXT_DAYS)'
+        exit 0
+    }
+    try {
+        $removed = Update-History -Path $historyFile -Retention $retention
+    } catch {
+        Write-Stderr ('The text past its time was not removed ({0})' -f $_.Exception.GetType().Name)
+        exit 1
+    }
+    if ($removed -eq 1) { 'Text removed from 1 entry' } else { "Text removed from $removed entries" }
+    exit 0
+}
+
+if ($applies) {
+    try {
+        Update-History -Path $historyFile -Retention $retention | Out-Null
+    } catch {
+        Write-Stderr ('Warning: the text past its time was not removed ({0})' -f $_.Exception.GetType().Name)
+    }
 }
 
 if ($Copy) {
@@ -257,7 +273,6 @@ if ($Stat) {
         exit 0
     }
 
-    $cfg = Import-DotEnv
     $typingWpm = ConvertTo-Double (Get-Setting -Env $cfg -Name 'TYPING_WPM' -Default '40')
 
     $speakWpm = 0.0
@@ -302,7 +317,7 @@ for ($i = $start; $i -lt $lines.Count; $i++) {
 
     $time  = [string](Get-Field -Entry $entry -Name 'time'  -Default '?')
     $words = [string](Get-Field -Entry $entry -Name 'words' -Default '?')
-    $text  = [string](Get-Field -Entry $entry -Name 'text'  -Default '')
+    $text  = [string](Get-Field -Entry $entry -Name 'text'  -Default '(text not kept)')
     # Long dictations are shortened so one entry cannot swamp the listing. The
     # ellipsis matters: without it a cut entry looks like one that genuinely
     # ended there, and -Copy/-Inject would hand back more than was shown.

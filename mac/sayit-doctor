@@ -154,6 +154,19 @@ else
     more "start it: launchctl kickstart $GUI/$LABEL.agent"
 fi
 
+# --- History ------------------------------------------------------------------
+
+section "History"
+policy=$(HISTORY="${HISTORY:-1}" HISTORY_TEXT_DAYS="${HISTORY_TEXT_DAYS:-}" \
+    "$REPO_ROOT/bin/sayit-history-store" policy 2>/dev/null) || policy=""
+case "$policy" in
+    all)     info "the text of dictations is kept until you clear it" ;;
+    none)    ok "the text of dictations is not kept (HISTORY=0)" ;;
+    invalid) warn "HISTORY_TEXT_DAYS is not a number of days (1 or more), so all text is kept" ;;
+    "")      warn "python3 missing — dictations cannot be written to the history" ;;
+    *)       ok "the text of dictations is kept for $policy day(s)" ;;
+esac
+
 # --- Microphone ---------------------------------------------------------------
 
 section "Microphone"

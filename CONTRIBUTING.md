@@ -110,9 +110,9 @@ The demo (`docs/sayit-demo.gif`) and the pictures of the Mac app are taken
 from the running app with example data, never a real history: redo them when
 what they show changes.
 
-The shebang filter in steps 1 and 2 is not decoration. `bin/sayit-overlay` is
-Python, and a plain `shellcheck bin/*` fails on it with `SC1071` before it has
-checked anything else.
+The shebang filter in steps 1 and 2 is not decoration. `bin/sayit-overlay` and
+`bin/sayit-history-store` are Python, and a plain `shellcheck bin/*` fails on
+them with `SC1071` before it has checked anything else.
 
 Requirements: bash 5.0 or newer, shellcheck, bats 1.4 or newer, plus `jq`,
 `perl` and `python3` — the suite uses all three through the scripts under
@@ -253,9 +253,11 @@ which machine and desktop you exercised it on.
 - Bash 5.0 or newer. `EPOCHREALTIME` is used by the profiling helpers, and on
   bash 4 it expands to nothing rather than failing.
 - Another language only where bash genuinely cannot do the job. Today that is
-  one file: `bin/sayit-overlay` is Python because the pill is drawn through
-  GTK and layer-shell bindings. Its `gi` imports are deliberately inside
-  functions, so the file compiles and its tests run without GTK installed.
+  two files, both Python: `bin/sayit-overlay`, because the pill is drawn
+  through GTK and layer-shell bindings, and `bin/sayit-history-store`, because
+  the history needs a file lock and macOS has no `flock(1)`. The overlay's `gi`
+  imports are deliberately inside functions, so the file compiles and its
+  tests run without GTK installed.
   `bin/sayit-wordlist`, `bin/sayit-punctuation` and `bin/sayit-snippets` shell
   out to perl for its regex engine but are themselves bash scripts.
 - CI dispatches on the shebang, so a new Python file goes through

@@ -4,7 +4,8 @@
 // its own. The history is the file bin/sayit appends to, one JSON object per
 // line: time (local, ISO-8601 to seconds), seconds, words, text, and since
 // Sayit's Settings window two optional fields: latency (seconds from the
-// release to the pasted text) and app (where the text went). A line that
+// release to the pasted text) and app (where the text went). The text is
+// there only as long as HISTORY_TEXT_DAYS and HISTORY keep it. A line that
 // does not parse is counted and skipped, as bin/sayit-history does, so one
 // bad line never hides the healthy entries around it.
 
@@ -14,6 +15,7 @@ struct Dictation: Equatable {
     let time: Date
     let seconds: Double
     let words: Int
+    /// Empty once the text is no longer kept.
     let text: String
     /// Release to pasted text; nil for older entries and failed pastes.
     var latency: Double? = nil
@@ -75,6 +77,56 @@ enum History {
                                      app: app.flatMap { $0.isEmpty ? nil : $0 }))
         }
         return (entries, corrupt)
+    }
+}
+
+/// How long the text of a dictation is kept: HISTORY and HISTORY_TEXT_DAYS in
+/// .env, read the way bin/sayit-history-store reads them. That script does the
+/// removing; this is what the app shows, and what it asks about beforehand.
+enum TextRetention: Hashable {
+    case forever
+    case days(Int)
+    case never
+
+    /// What Settings offers. Another number in .env is shown beside them.
+    static let choices: [TextRetention] = [.forever, .days(365), .days(90), .days(30), .days(7), .days(1), .never]
+
+    /// Whether HISTORY_TEXT_DAYS is empty or a number of days. Anything else
+    /// removes nothing.
+    static func isValid(days: String) -> Bool { days.isEmpty || number(days) != nil }
+
+    private static func number(_ raw: String) -> Int? {
+        guard (1...9).contains(raw.utf8.count), raw.utf8.allSatisfy({ $0 >= 48 && $0 <= 57 }),
+              let n = Int(raw), n >= 1 else { return nil }
+        return n
+    }
+
+    init(history: String, days: String) {
+        if history == "0" {
+            self = .never
+        } else if let n = TextRetention.number(days), n <= 36_500 {
+            self = .days(n)
+        } else {
+            self = .forever
+        }
+    }
+
+    /// The two settings that say this.
+    var history: String { self == .never ? "0" : "1" }
+    var textDays: String {
+        if case .days(let n) = self { return String(n) }
+        return ""
+    }
+
+    /// How many of `entries` have a text that is past its time at `now`.
+    func expired(_ entries: [Dictation], now: Date, calendar: Calendar = .current) -> Int {
+        let cutoff: Date
+        switch self {
+        case .forever: return 0
+        case .never: cutoff = .distantFuture
+        case .days(let n): cutoff = calendar.date(byAdding: .day, value: -n, to: now) ?? .distantPast
+        }
+        return entries.filter { !$0.text.isEmpty && $0.time < cutoff }.count
     }
 }
 

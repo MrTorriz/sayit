@@ -1,5 +1,5 @@
 // StatsTests.swift - unit tests for the Statistics window's numbers: the
-// history reader, the ranges and their buckets, the streaks, the durations,
+// history reader, how long the text is kept, the ranges and their buckets, the streaks, the durations,
 // the year calendar, and the path reader behind the wordmark.
 //
 // Plain checks with a failure counter rather than XCTest, as in
@@ -42,6 +42,7 @@ enum StatsTests {
     static func main() {
         parseTime()
         parseHistory()
+        retention()
         ranges()
         buckets()
         streaks()
@@ -264,6 +265,57 @@ enum StatsTests {
         check(l[0] == 0 && l[1] == 1 && l[2] == 1 && l[3] == 2 && l[4] == 3 && l[5] == 4,
               "by quarters of a busy day, got \(l)")
         check(l[11] == 4, "a marathon is no darker than the darkest")
+    }
+
+    static func retention() {
+        func check(_ history: String, _ days: String, _ want: TextRetention, line: Int = #line) {
+            let got = TextRetention(history: history, days: days)
+            StatsTests.check(got == want, "HISTORY=\(history) HISTORY_TEXT_DAYS=\(days): got \(got)", line: line)
+        }
+        check("", "", .forever)
+        check("1", "", .forever)
+        check("", "30", .days(30))
+        check("1", "007", .days(7))
+        check("0", "30", .never)
+        check("off", "30", .days(30))
+        // The same values as in tests/history.bats: none of them removes text.
+        for raw in ["0", "-1", "30d", "1.5", "soon", " 7", "\u{0663}", "1234567890"] {
+            check("", raw, .forever)
+            StatsTests.check(!TextRetention.isValid(days: raw), "\(raw) is not a number of days")
+        }
+        check("", "36500", .days(36_500))
+        check("", "999999999", .forever)
+        StatsTests.check(TextRetention.isValid(days: "999999999") && TextRetention.isValid(days: ""),
+                         "a very long time and no limit are fine")
+        for choice in TextRetention.choices + [.days(45)] {
+            StatsTests.check(TextRetention(history: choice.history, days: choice.textDays) == choice,
+                             "\(choice) survives .env")
+        }
+
+        // A history where the text of the first entry has gone already.
+        let history = """
+            {"time": "2026-10-20T12:00:00", "seconds": 4.5, "words": 9, "latency": 0.8, "app": "Mejl"}
+            {"time": "2026-10-24T11:59:59", "seconds": 1, "words": 1, "text": "ett"}
+            {"time": "2026-10-24T12:00:00", "seconds": 1, "words": 1, "text": "två"}
+            {"time": "2026-10-31T11:00:00", "seconds": 1, "words": 1, "text": "tre"}
+            """
+        let (entries, corrupt) = History.parse(Data(history.utf8), calendar: calendar)
+        StatsTests.check(entries.count == 4 && corrupt == 0, "an entry without its text is an entry")
+        StatsTests.check(entries[0].text.isEmpty && entries[0].words == 9 && entries[0].latency == 0.8
+                         && entries[0].app == "Mejl", "and keeps its numbers, got \(entries[0])")
+        // Summer time ended on the 25th: seven days are seven dates, not 168 hours.
+        let now = at("2026-10-31T12:00:00")
+        func expired(_ r: TextRetention) -> Int { r.expired(entries, now: now, calendar: calendar) }
+        StatsTests.check(expired(.forever) == 0, "forever removes nothing")
+        StatsTests.check(expired(.days(7)) == 1, "seven days, got \(expired(.days(7)))")
+        StatsTests.check(expired(.days(1)) == 2, "one day, got \(expired(.days(1)))")
+        StatsTests.check(expired(.never) == 3, "never: every text there is, got \(expired(.never))")
+
+        let numbers = entries.map { Dictation(time: $0.time, seconds: $0.seconds, words: $0.words, text: "",
+                                              latency: $0.latency, app: $0.app) }
+        StatsTests.check(Stats.summarize(entries, range: .all, now: now, calendar: calendar)
+                         == Stats.summarize(numbers, range: .all, now: now, calendar: calendar),
+                         "the statistics do not need the text")
     }
 
     static func scale() {

@@ -218,3 +218,36 @@ break_stub() {
     [ "$status" -eq 1 ]
     ! grep -q 'ydotool type' "$STUB_CTL/calls.log"
 }
+
+@test "HISTORY=0: a text nothing could inject stays on the clipboard" {
+    printf 'prev' > "$STUB_CTL/clipboard"
+    touch "$STUB_CTL/ydotool-key.fail"
+    break_stub wtype
+    HISTORY=0 run "$INJECT" "Någonting är konstigt åäö"
+    [ "$status" -eq 4 ]
+    [[ "$output" == *"on the clipboard"* ]]
+    [[ "$output" != *sayit-history* ]]
+    [[ "$output" != *konstigt* ]]
+    # The restore would have put the previous clipboard back by now.
+    sleep 1.4
+    [ "$(cat "$STUB_CTL/clipboard")" = "Någonting är konstigt åäö" ]
+    grep -q primary-clear "$STUB_CTL/calls.log"
+    [ -z "$(ls "$XDG_RUNTIME_DIR")" ]
+}
+
+@test "HISTORY=0 without a working clipboard says that the text is not saved" {
+    break_stub wl-copy wl-paste wtype
+    touch "$STUB_CTL/ydotool-key.fail" "$STUB_CTL/ydotool-type.fail"
+    HISTORY=0 run "$INJECT" "text"
+    [ "$status" -eq 1 ]
+    [[ "$output" == *"not saved anywhere"* ]]
+    [[ "$output" != *sayit-history* ]]
+}
+
+@test "HISTORY=0 changes nothing for a text that arrives" {
+    printf 'prev' > "$STUB_CTL/clipboard"
+    HISTORY=0 run "$INJECT" "text"
+    [ "$status" -eq 0 ]
+    sleep 1.4
+    [ "$(cat "$STUB_CTL/clipboard")" = "prev" ]
+}

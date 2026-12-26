@@ -361,6 +361,7 @@ and tells you to press `Ctrl+V`.
 .\win\sayit-history.ps1 -Stat -Period 7d
 .\win\sayit-history.ps1 -Copy 175       # copy entry 175 to the clipboard
 .\win\sayit-history.ps1 -Inject 175     # re-inject entry 175 into the focused window
+.\win\sayit-history.ps1 -Prune          # remove the text past its time, see below
 .\win\sayit-history.ps1 -Clear          # empty the history
 ```
 
@@ -368,6 +369,10 @@ History lives in `%LOCALAPPDATA%\sayit\history.jsonl`, in the same format as on
 Linux — a history file is portable between the two. Numbering is the absolute
 1-based line number, so the same N works with `-Copy` and `-Inject`. Corrupt
 lines are skipped and counted; the count goes to stderr, never the content.
+
+The text is kept until you clear it. `HISTORY_TEXT_DAYS` in `.env` keeps it for
+a number of days instead and `HISTORY=0` not at all, while the numbers stay:
+see [How long text is kept](CONFIGURATION.md#how-long-text-is-kept).
 
 ## Verifying the installation
 

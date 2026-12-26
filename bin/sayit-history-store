@@ -1,0 +1,241 @@
+#!/usr/bin/env python3
+"""sayit-history-store — the one writer of history.jsonl
+
+Usage (called by bin/sayit and bin/sayit-history, not by hand):
+  printf '%s' "$TEXT" | sayit-history-store append START END WORDS RELEASED PASTED INJECT_RC
+  sayit-history-store prune     # remove text past its time, print what went
+  sayit-history-store clear     # empty the history
+  sayit-history-store policy    # what the settings keep of the text: all,
+                                # none, invalid (keeps all) or a number of days
+
+Environment:
+  HISTORY            0 = no text is kept, only the numbers. Anything else: kept
+  HISTORY_TEXT_DAYS  days the text is kept, a whole number from 1. Empty: forever
+  SAYIT_APP          append: the app the text went to (its name only)
+  XDG_DATA_HOME      where sayit/history.jsonl lives (default ~/.local/share)
+
+Behavior:
+  - An entry whose text has gone keeps every other field, so the statistics
+    stay right, and its line, so the numbers sayit-history shows do too.
+  - A line that is not an entry may hold part of one (a crash mid-write). It
+    is as old as the entry after it, and is emptied when that one's text goes.
+  - Every writer holds history.jsonl.lock while it writes. Pruning writes a
+    new file and renames it over the old one, so without the lock an entry
+    appended in between would be lost. A reader needs no lock: it sees the
+    whole old file or the whole new one.
+  - The new file gets the old one's permissions, and a history that is a
+    symbolic link stays one.
+  - A value of HISTORY_TEXT_DAYS that is not a whole number from 1 removes
+    nothing: removed text cannot be brought back. sayit-history says so.
+
+Python rather than bash: macOS has no flock(1).
+
+Exit codes:
+  0  Done. After append also when only the pruning failed (said on stderr)
+  1  Nothing was written, or unknown usage
+"""
+import contextlib
+import datetime
+import errno
+import fcntl
+import json
+import os
+import re
+import stat
+import sys
+
+HIST = os.path.realpath(os.path.join(
+    os.environ.get("XDG_DATA_HOME") or os.path.expanduser("~/.local/share"),
+    "sayit", "history.jsonl"))
+LOCK = HIST + ".lock"
+TMP = HIST + ".tmp"
+# Past a century it is a way of writing "forever", and dates run out.
+MAX_DAYS = 36500
+
+
+@contextlib.contextmanager
+def locked():
+    """Holds the history's lock, which goes with the process however it ends.
+    Yields whether there is one: some network file systems have none, and
+    then a dictation is still written but nothing is pruned."""
+    os.makedirs(os.path.dirname(HIST), exist_ok=True)
+    fd = os.open(LOCK, os.O_RDWR | os.O_CREAT, 0o600)
+    try:
+        try:
+            fcntl.flock(fd, fcntl.LOCK_EX)
+            held = True
+        except OSError:
+            held = False
+        if held:
+            # Left by a pruning that was killed: a copy of the text in it.
+            with contextlib.suppress(FileNotFoundError):
+                os.unlink(TMP)
+        yield held
+    finally:
+        os.close(fd)
+
+
+def policy():
+    """What the settings keep of the text: "none", "all", "invalid" (which
+    also keeps all), or for how many days."""
+    if os.environ.get("HISTORY") == "0":
+        return "none"
+    days = os.environ.get("HISTORY_TEXT_DAYS", "")
+    if not days:
+        return "all"
+    if not re.fullmatch("[0-9]{1,9}", days) or int(days) < 1:
+        return "invalid"
+    return int(days) if int(days) <= MAX_DAYS else "all"
+
+
+def cutoff():
+    """Text from before this time goes: datetime.max for all, None for none."""
+    keep = policy()
+    if keep == "none":
+        return datetime.datetime.max
+    if isinstance(keep, str):
+        return None
+    return datetime.datetime.now() - datetime.timedelta(days=keep)
+
+
+def dump(entry):
+    try:
+        return json.dumps(entry, ensure_ascii=False).encode()
+    except UnicodeEncodeError:  # half a surrogate pair, in a file edited by hand
+        return json.dumps(entry).encode()
+
+
+def parse(line):
+    """The entry on a line, or None when the line is not one."""
+    try:
+        entry = json.loads(line)
+    except (ValueError, RecursionError):
+        return None
+    return entry if isinstance(entry, dict) else None
+
+
+def time_of(entry):
+    """When an entry was written, local time to the second; None if unsaid."""
+    raw = entry.get("time")
+    if not isinstance(raw, str) or len(raw) < 19:
+        return None
+    try:
+        return datetime.datetime.fromisoformat(raw[:19])
+    except ValueError:
+        return None
+
+
+def prune(held):
+    """Removes the text that is past its time, and says from how many."""
+    before = cutoff()
+    if before is None:
+        return 0
+    if not held:
+        raise OSError(errno.ENOLCK, "the file system has no locks")
+    try:
+        with open(HIST, "rb") as f:
+            lines = f.read().split(b"\n")
+    except FileNotFoundError:
+        return 0
+    removed = emptied = 0
+    when = None  # of the nearest later entry that says
+    for i in range(len(lines) - 1, -1, -1):
+        if not lines[i].strip():
+            continue
+        entry = parse(lines[i])
+        when = (time_of(entry) if entry is not None else None) or when
+        if before != datetime.datetime.max and (when is None or when >= before):
+            continue
+        if entry is None:
+            lines[i] = b""
+            emptied += 1
+        elif "text" in entry:
+            del entry["text"]
+            lines[i] = dump(entry)
+            removed += 1
+    if removed or emptied:
+        replace(b"\n".join(lines))
+    return removed
+
+
+def replace(data):
+    """The history's new content, whole or not at all."""
+    mode = stat.S_IMODE(os.stat(HIST).st_mode)
+    fd = os.open(TMP, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+    try:
+        with os.fdopen(fd, "wb") as f:
+            f.write(data)
+            f.flush()
+            os.fchmod(f.fileno(), mode)
+            os.fsync(f.fileno())
+        os.replace(TMP, HIST)
+    except BaseException:
+        with contextlib.suppress(OSError):
+            os.unlink(TMP)
+        raise
+
+
+def seconds_between(a, b):
+    """float() reads the period both times carry, whatever the locale."""
+    try:
+        return max(0.0, round(float(b) - float(a), 2))
+    except ValueError:
+        return None
+
+
+def new_entry(start, end, words, released, pasted, inject_rc):
+    """Two optional fields: latency, from the release to the pasted text, only
+    when the paste went out; and app, never a window title."""
+    entry = {
+        "time": datetime.datetime.now().isoformat(timespec="seconds"),
+        "seconds": seconds_between(start, end) or 0.0,
+        "words": int(words),
+    }
+    latency = seconds_between(released, pasted)
+    if inject_rc == "0" and latency is not None and float(released) > 0:
+        entry["latency"] = latency
+    app = " ".join(os.environ.get("SAYIT_APP", "").split())[:80]
+    if app:
+        entry["app"] = app
+    text = sys.stdin.buffer.read().decode("utf-8", "replace")
+    if policy() != "none":
+        entry["text"] = text
+    return entry
+
+
+def append(line):
+    with locked() as held:
+        # One write to a file opened for appending, in the current umask.
+        with open(HIST, "ab", buffering=0) as f:
+            f.write(line)
+        try:
+            prune(held)
+        except OSError as e:
+            print(f"old text not removed from the history: {e.strerror}", file=sys.stderr)
+
+
+def main(argv):
+    if argv[:1] == ["append"] and len(argv) == 7:
+        append(dump(new_entry(*argv[1:])) + b"\n")
+    elif argv == ["policy"]:
+        print(policy())
+    elif argv == ["prune"]:
+        with locked() as held:
+            print(prune(held))
+    elif argv == ["clear"]:
+        with locked():
+            # In place, so the file keeps its permissions.
+            with open(HIST, "wb"):
+                pass
+    else:
+        print("Usage: sayit-history-store append|prune|clear|policy (see the header)", file=sys.stderr)
+        return 1
+    return 0
+
+
+if __name__ == "__main__":
+    try:
+        sys.exit(main(sys.argv[1:]))
+    except OSError as e:
+        print(f"history: {e.strerror}", file=sys.stderr)
+        sys.exit(1)

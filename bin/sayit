@@ -22,7 +22,9 @@
 #   - Every successful transcription is logged to
 #     $XDG_DATA_HOME/sayit/history.jsonl: time, seconds, words and text, plus
 #     latency (release to pasted text, when the paste went out) and app (the
-#     name in SAYIT_APP, which Sayit.app sets on macOS)
+#     name in SAYIT_APP, which Sayit.app sets on macOS). HISTORY=0 leaves the
+#     text out, and HISTORY_TEXT_DAYS removes it after that many days
+#     (bin/sayit-history-store, which does the writing)
 #   - Status notifications via notify-send (when available); on macOS the
 #     last status goes to $XDG_RUNTIME_DIR/sayit.status for Sayit.app's menu
 #     instead (a second line, warn or error, marks a problem), and
@@ -68,7 +70,6 @@ fi
 SESSION_FILE="$RUN_DIR/sayit.session"
 INTENT_FILE="$RUN_DIR/sayit.starting"
 ERROR_LOG="$RUN_DIR/sayit-last-error.log"
-HIST="${XDG_DATA_HOME:-$HOME/.local/share}/sayit/history.jsonl"
 
 MODE="${1:-toggle}"
 
@@ -527,7 +528,7 @@ stop_and_inject() {
     if [[ -n "${TEXT// }" ]]; then
         # The text goes on stdin: argv shows in every user's process listing.
         local irc=0 pasted
-        printf '%s' "$TEXT" | "$REPO_ROOT/bin/sayit-inject" || irc=$?
+        printf '%s' "$TEXT" | HISTORY="${HISTORY:-1}" "$REPO_ROOT/bin/sayit-inject" || irc=$?
         pasted="${EPOCHREALTIME/,/.}"
         rm -f "$RUN_DIR/sayit.busy"
         # Arithmetic drops the padding BSD wc puts before the count.
@@ -536,39 +537,21 @@ stop_and_inject() {
             0) notify "Done ($WORDS words$ended): ${TEXT:0:60}" ;;
             2) notify "Not pasted: Sayit needs the Accessibility permission — the text is on the clipboard, press Cmd+V" error ;;
             3) notify "Secure Input is on, so the paste may have been blocked — the text is on the clipboard, press Cmd+V" warn ;;
-            *) notify "Injection failed — recover with: sayit-history --inject" error ;;
+            4) notify "Not pasted — the text is on the clipboard, paste it yourself" error ;;
+            *)
+                if [[ "${HISTORY:-1}" == 0 ]]; then
+                    notify "Injection failed, and the text is not kept (HISTORY=0)" error
+                else
+                    notify "Injection failed — recover with: sayit-history --inject" error
+                fi ;;
         esac
         mark inject.end
 
-        # Append to history. The text goes via stdin (not argv) and the
-        # duration is computed in python: float() always parses the period
-        # decimal both timestamps carry (EPOCHREALTIME with any locale comma
-        # replaced), regardless of locale. Two optional fields: latency,
-        # seconds from the release to the pasted text, only when the paste
-        # went out; app, the app the text went to, which Sayit.app passes
-        # as SAYIT_APP (its name only, never a window title).
-        mkdir -p "$(dirname "$HIST")"
-        if ! printf '%s' "$TEXT" | python3 -c "
-import json, os, sys, datetime
-def span(a, b):
-    try:
-        return max(0.0, round(float(b) - float(a), 2))
-    except ValueError:
-        return None
-entry = {
-    'time': datetime.datetime.now().isoformat(timespec='seconds'),
-    'seconds': span(sys.argv[1], sys.argv[2]) or 0.0,
-    'words': int(sys.argv[3]),
-}
-latency = span(sys.argv[4], sys.argv[5])
-if sys.argv[6] == '0' and latency is not None and float(sys.argv[4]) > 0:
-    entry['latency'] = latency
-app = ' '.join(os.environ.get('SAYIT_APP', '').split())[:80]
-if app:
-    entry['app'] = app
-entry['text'] = sys.stdin.read()
-print(json.dumps(entry, ensure_ascii=False))
-" "${REC_START:-0}" "$END" "$WORDS" "$released" "$pasted" "$irc" >> "$HIST"; then
+        # The text goes via stdin (not argv). SAYIT_APP, which Sayit.app
+        # sets, reaches it through the environment.
+        if ! printf '%s' "$TEXT" | HISTORY="${HISTORY:-1}" HISTORY_TEXT_DAYS="${HISTORY_TEXT_DAYS:-}" \
+            "$REPO_ROOT/bin/sayit-history-store" append "${REC_START:-0}" "$END" "$WORDS" \
+            "$released" "$pasted" "$irc" 2>>"$ERROR_LOG"; then
             notify "History write failed" warn
         fi
         mark history.done

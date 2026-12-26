@@ -335,6 +335,7 @@ loopback.
 ./bin/sayit-history --stat 7d    # same, limited to a period (Nd/Nh/Nm)
 ./bin/sayit-history --copy 175   # copy entry 175 to the clipboard
 ./bin/sayit-history --inject 175 # re-inject entry 175 into the focused window
+./bin/sayit-history --prune      # remove the text past its time, see below
 ./bin/sayit-history --clear      # empty the history
 ```
 
@@ -348,6 +349,10 @@ works directly with `--copy` and `--inject`. Long entries are shortened to an
 80-character budget in the list view and the cut is marked; `--copy` gives you
 the full text. Corrupt lines, from a crash mid-write, are skipped with a
 warning — they never take the rest of the history down.
+
+The text is kept until you clear it. `HISTORY_TEXT_DAYS` in `.env` keeps it for
+a number of days instead and `HISTORY=0` not at all, while the numbers stay:
+see [How long text is kept](CONFIGURATION.md#how-long-text-is-kept).
 
 `--stat` estimates **time saved** by comparing your speaking time against how
 long the same number of words would take to type at `TYPING_WPM` words per
