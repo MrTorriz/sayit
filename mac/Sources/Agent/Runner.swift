@@ -59,6 +59,11 @@ final class Runner {
         onEnd?()
     }
 
+    /// The recording is gone without a stop or cancel from here - the start
+    /// failed, or the terminal ended it: there is nothing to run, but what
+    /// went with it, such as the lowered sound, still has to end.
+    func ended() { onEnd?() }
+
     /// Pastes the newest history entry again, under Sayit's permissions.
     func pasteLast() {
         queue.async { _ = self.spawn("--inject", script: "bin/sayit-history", extra: ["last"]) }

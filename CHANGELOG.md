@@ -13,6 +13,12 @@
 - The history has one writer, `bin/sayit-history-store` (`win\lib\history.ps1`
   on Windows), which locks the file: a dictation saved while old text is being
   removed is never lost.
+- Linux and macOS: `history.jsonl` is readable by its owner only (mode 0600). A
+  file an earlier version created wider is tightened at the next dictation or
+  `sayit-history` command.
+- macOS: the sound comes back up when a recording started with a tap never got
+  going, or was ended from the terminal. With `MEDIA_WHILE_RECORDING` it stayed
+  down, or paused, until the next dictation.
 - A new social card (`docs/social-preview.png`): the wordmark in brushed
   metal with a red glow on IT, the overlay's pill with a voice wave, on a
   dark background. `docs/make-social-preview.py` now renders it as a page

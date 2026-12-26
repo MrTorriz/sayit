@@ -85,6 +85,7 @@ final class Trigger {
             return
         }
         if case .latched = state, !isRecording {
+            runner.ended()
             state = .idle
             onState?()
         }

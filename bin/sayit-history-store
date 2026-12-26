@@ -23,8 +23,8 @@ Behavior:
     new file and renames it over the old one, so without the lock an entry
     appended in between would be lost. A reader needs no lock: it sees the
     whole old file or the whole new one.
-  - The new file gets the old one's permissions, and a history that is a
-    symbolic link stays one.
+  - The history is private to its owner, mode 0600: every writer creates it so
+    and tightens one that is not. A history that is a symbolic link stays one.
   - A value of HISTORY_TEXT_DAYS that is not a whole number from 1 removes
     nothing: removed text cannot be brought back. sayit-history says so.
 
@@ -41,7 +41,6 @@ import fcntl
 import json
 import os
 import re
-import stat
 import sys
 
 HIST = os.path.realpath(os.path.join(
@@ -158,15 +157,22 @@ def prune(held):
     return removed
 
 
+def private(path, flags):
+    """An opener for open(): the file is its owner's alone, 0600, also when it
+    was there before with wider permissions."""
+    fd = os.open(path, flags, 0o600)
+    with contextlib.suppress(OSError):  # another owner's, or no modes at all
+        os.fchmod(fd, 0o600)
+    return fd
+
+
 def replace(data):
     """The history's new content, whole or not at all."""
-    mode = stat.S_IMODE(os.stat(HIST).st_mode)
     fd = os.open(TMP, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
     try:
         with os.fdopen(fd, "wb") as f:
             f.write(data)
             f.flush()
-            os.fchmod(f.fileno(), mode)
             os.fsync(f.fileno())
         os.replace(TMP, HIST)
     except BaseException:
@@ -205,8 +211,8 @@ def new_entry(start, end, words, released, pasted, inject_rc):
 
 def append(line):
     with locked() as held:
-        # One write to a file opened for appending, in the current umask.
-        with open(HIST, "ab", buffering=0) as f:
+        # One write to a file opened for appending.
+        with open(HIST, "ab", buffering=0, opener=private) as f:
             f.write(line)
         try:
             prune(held)
@@ -224,8 +230,7 @@ def main(argv):
             print(prune(held))
     elif argv == ["clear"]:
         with locked():
-            # In place, so the file keeps its permissions.
-            with open(HIST, "wb"):
+            with open(HIST, "wb", opener=private):
                 pass
     else:
         print("Usage: sayit-history-store append|prune|clear|policy (see the header)", file=sys.stderr)
