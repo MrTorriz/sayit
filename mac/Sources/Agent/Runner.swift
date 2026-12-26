@@ -64,6 +64,11 @@ final class Runner {
         queue.async { _ = self.spawn("--inject", script: "bin/sayit-history", extra: ["last"]) }
     }
 
+    /// Removes the text that HISTORY_TEXT_DAYS and HISTORY no longer keep.
+    func pruneHistory() {
+        queue.async { _ = self.spawn("--prune", script: "bin/sayit-history") }
+    }
+
     private func after(_ verb: String, env: [String: String] = [:]) {
         queue.async {
             let prior = self.lastStart

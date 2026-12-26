@@ -18,6 +18,7 @@ in front as a recording starts.
 - [Environment overrides that are not in .env](#environment-overrides-that-are-not-in-env)
 - [Accuracy: VAD, beam search, initial prompt, suppression](#accuracy-vad-beam-search-initial-prompt-suppression)
 - [Choosing a model size](#choosing-a-model-size)
+- [How long text is kept](#how-long-text-is-kept)
 - [Custom wordlist](#custom-wordlist)
 - [Spoken punctuation](#spoken-punctuation)
 - [How .env is read](#how-env-is-read)
@@ -55,6 +56,8 @@ of them empty on purpose so the code can resolve a repo-relative path.
 | `SUPPRESS_REGEX` | empty | all | Regex for stubborn hallucinated phrases. Never passed to `whisper-server` on Windows, which has no such option |
 | `DAEMON_PORT` | `9876` | all | Port for the warm whisper-server, on `127.0.0.1` |
 | `TYPING_WPM` | `40` | all | Assumed typing speed for the time-saved statistic |
+| `HISTORY_TEXT_DAYS` | (empty) | all | Days the text of a dictation is kept in the history, a whole number from 1. The numbers stay. Empty keeps the text until you clear the history. See [How long text is kept](#how-long-text-is-kept) |
+| `HISTORY` | `1` | all | `0` keeps no text, only the numbers, and **removes the text already in the history** |
 | `WORDLIST` | platform default | all | Replacement wordlist. `~/.config/sayit/wordlist.tsv` on Linux and macOS, `%APPDATA%\sayit\wordlist.tsv` on Windows |
 | `SPOKEN_PUNCTUATION` | `0` | Linux, macOS | `1` turns spoken punctuation such as "frågetecken" and "slash" into marks. See [Spoken punctuation](#spoken-punctuation) |
 | `SNIPPETS` | `~/.config/sayit/snippets.tsv` | Linux, macOS | Spoken shortcuts: a dictation that is a cue becomes its saved text. No file, no snippets. See [Snippets](#snippets) |
@@ -102,6 +105,7 @@ its own in a section at the end of the file.
 | `MODEL_PATH`, `DAEMON_PORT` | Immediately for the CLI fallback and for which port the client dials, but fixed at server start for the daemon — restart it |
 | `WHISPER_SERVER` | Restart the daemon |
 | macOS: `TRIGGER_BUTTON`, `TRIGGER_BUTTON2`, `TRIGGER_LABEL`, `TRIGGER_LABEL2`, `TRIGGER_SUPPRESS`, `TRIGGER_MODE`, `MEDIA_WHILE_RECORDING`, `RECORDING_INDICATOR`, `INDICATOR_RESIDENT`, `INDICATOR_LOCKED`, `INDICATOR_SCALE`, `INDICATOR_EXCLUDE_FROM_CAPTURE` | Within a couple of seconds: `Sayit.app` reads them, and notices when `.env` changes, whether its Settings window or a text editor changed it |
+| `HISTORY_TEXT_DAYS`, `HISTORY` | Next dictation or `sayit-history` command, which also removes the text that is past its time. At once when changed in the Settings window on macOS |
 | Everything else | Next invocation of the command that reads it |
 
 Restarting the daemon:
@@ -301,6 +305,49 @@ and restart the daemon.
 For languages other than Swedish, download any GGML Whisper model — for
 example from [ggml-org](https://huggingface.co/ggerganov/whisper.cpp) — then
 set `MODEL_PATH` and `SPEECH_LANGUAGE`.
+
+## How long text is kept
+
+Every dictation adds a line to `history.jsonl`: when, how long, how many words
+and what you said; on macOS also the app it went to and how long the text took
+to arrive. By default all of it stays until you clear the history. Two
+settings shorten that for the text and leave the numbers, so the statistics
+are the same with and without it:
+
+```bash
+# The text goes after 30 days
+HISTORY_TEXT_DAYS=30
+
+# No text is kept at all
+HISTORY=0
+```
+
+- **When.** Every dictation, and every `sayit-history` command, removes the
+  text that is past its time. On macOS so does `Sayit.app` when it starts and
+  at midnight. On Linux and Windows nothing runs in between, so a computer you
+  do not dictate on keeps its old text until you do. `sayit-history --prune`
+  (`-Prune` on Windows) does only that, for a timer or a scheduled task.
+- **It cannot be undone.** `HISTORY=0`, or a lower number of days, applies to
+  the dictations you already have. The Settings window on macOS asks first; an
+  edit of `.env` does not. A value that is not a whole number from 1 (`0`,
+  `30d`, `1.5`) removes nothing, and `sayit-history` and the doctor say so.
+- **What stays.** The entry, with its line number, so `--copy 175` means the
+  same dictation afterwards. The listing shows `(text not kept)` in place of
+  the text. A line that is not a whole entry, from a crash mid-write, is
+  emptied once the entry after it is past its time.
+- **What stops working without the text.** Copying and re-injecting that
+  entry. With `HISTORY=0` that is all of them: **Paste Last Dictation**
+  (`--inject last`) and **Learn From Selection** on macOS have nothing to work
+  with.
+- **A dictation that could not be delivered** is normally still in the
+  history. With `HISTORY=0` it is not. Linux and Windows then try to leave it
+  on the clipboard; the notification on Linux, and `sayit-last-error.log` on
+  Windows, say whether that worked. macOS already leaves the text on the
+  clipboard when the paste is blocked; if `sayit-paste` itself fails, the
+  dictation is lost.
+
+The text leaves the file, not every trace of it: a backup or a snapshot made
+earlier still has the old one, and freed disk blocks are not overwritten.
 
 ## Custom wordlist
 

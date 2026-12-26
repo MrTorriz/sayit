@@ -2,6 +2,17 @@
 
 ## Unreleased
 
+- Choose how long the text of a dictation is kept, on all three platforms.
+  `HISTORY_TEXT_DAYS=30` removes the text from `history.jsonl` after 30 days,
+  and `HISTORY=0` never writes it; time, length and word count stay, so the
+  statistics do not change. Both apply to the dictations already there, and
+  nothing changes until you set one. Every dictation and every
+  `sayit-history` command applies them; `--prune` (`-Prune` on Windows) does
+  only that. On macOS it is **Keep the text of dictations** under Settings >
+  General, which asks before it removes anything. The doctors report it.
+- The history has one writer, `bin/sayit-history-store` (`win\lib\history.ps1`
+  on Windows), which locks the file: a dictation saved while old text is being
+  removed is never lost.
 - A new social card (`docs/social-preview.png`): the wordmark in brushed
   metal with a red glow on IT, the overlay's pill with a voice wave, on a
   dark background. `docs/make-social-preview.py` now renders it as a page

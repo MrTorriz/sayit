@@ -34,6 +34,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private var envSignature = ""
     /// Today's words for the menu, read again when the history changes.
     private var today = (words: 0, dictations: 0)
+    /// Whether the newest dictation has a text to paste again. An empty
+    /// history counts as yes: bin/sayit-history then says what is wrong.
+    private var lastHasText = true
     private var todaySignature = ""
     private let todayLine = NSMenuItem(title: "", action: nil, keyEquivalent: "")
     /// Set by Quit Sayit, the one way to quit while the Statistics window is open.
@@ -89,7 +92,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         settings = SettingsWindowController(repository: repo, status: agentStatus)
         stats.onClose = { [weak self] in self?.windowClosed() }
         settings.onClose = { [weak self] in self?.windowClosed() }
-        settings.env.onWrite = { [weak self] _ in self?.reload() }
+        settings.env.onWrite = { [weak self] keys in
+            self?.reload()
+            if !keys.isDisjoint(with: ["HISTORY", "HISTORY_TEXT_DAYS"]) { self?.pruneHistory() }
+        }
+        // Every dictation removes the text past its time; this is for the
+        // days without one. An edit of .env by hand waits for either: a number
+        // half typed and saved could remove what the whole one would keep.
+        pruneHistory()
+        NotificationCenter.default.addObserver(forName: .NSCalendarDayChanged, object: nil, queue: .main) { [weak self] _ in
+            self?.pruneHistory()
+        }
         agentStatus.recordTrigger = { [weak self] in self?.recordTrigger($0) }
         agentStatus.placeIndicator = { [weak self] in self?.togglePlacing() }
         agentStatus.toggleProbe = { [weak self] in self?.toggleProbe() }
@@ -362,6 +375,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     @objc private func pasteLast() { runner.pasteLast() }
 
+    private func pruneHistory() {
+        if settings.env.textRetention != .forever { runner.pruneHistory() }
+    }
+
     @objc private func showStatistics() {
         var hint = ""
         if let names = triggerNames {
@@ -421,12 +438,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
                 if from > 0, let nl = data.firstIndex(of: 10) { data = data.suffix(from: data.index(after: nl)) }
             }
             var words = 0, count = 0
-            for e in History.parse(data).entries where e.time >= start {
+            let entries = History.parse(data).entries
+            for e in entries where e.time >= start {
                 words += e.words
                 count += 1
             }
+            let hasText = entries.last?.text.isEmpty != true
             DispatchQueue.main.async {
                 self.today = (words, count)
+                self.lastHasText = hasText
                 self.refresh()
             }
         }
@@ -545,6 +565,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         if trigger.probing, !probeLines.isEmpty {
             hintLine.title = L("Probe: %@", probeLines.suffix(3).joined(separator: "  ·  "))
         }
+        pasteLastItem.isEnabled = lastHasText
+        pasteLastItem.toolTip = lastHasText ? nil : L("The text is not kept")
         accessibilityItem.isHidden = trusted && trigger.isInstalled
         microphoneItem.isHidden = mic == "authorized" || mic == "not determined"
         placeItem.isHidden = !pill.placing
@@ -585,6 +607,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     /// you tick go into the wordlist through bin/sayit-learn.
     @objc private func learnFromSelection() {
         let front = NSWorkspace.shared.frontmostApplication
+        guard settings.env.textRetention != .never else {
+            return inform(L("There is no text to compare with"),
+                          L("The history does not keep the text of your dictations. One day is enough for this: "
+                            + "choose it in Settings, under General."), then: front)
+        }
         guard let selected = selectedText(in: front), !selected.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
             return inform(L("No text is selected"),
                           L("Correct the text where Sayit pasted it, select it, and choose Learn From Selection again."),
@@ -705,7 +732,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         return text
     }
 
-    /// The last day's dictations, newest first.
+    /// The last day's dictations, newest first; not those without a text.
     private func recentDictations() -> [String] {
         let since = Date().addingTimeInterval(-86_400)
         var data = Data()
@@ -717,7 +744,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             try? h.close()
             if from > 0, let nl = data.firstIndex(of: 10) { data = data.suffix(from: data.index(after: nl)) }
         }
-        return History.parse(data).entries.filter { $0.time >= since }.reversed().prefix(50).map(\.text)
+        return History.parse(data).entries.filter { $0.time >= since && !$0.text.isEmpty }.reversed().prefix(50).map(\.text)
     }
 
     private func inform(_ title: String, _ text: String, then app: NSRunningApplication?) {

@@ -405,6 +405,12 @@ Write-Info "TRIGGER_SUPPRESS           $suppressKey"
 Write-Info "INJECT_METHOD              $injectHow"
 Write-Info "INJECT_CLIPBOARD_THRESHOLD $injectAt"
 Write-Info "WORDLIST                   $wordlist"
+. "$PSScriptRoot\lib\history.ps1"
+$retention = Get-HistoryRetention -Env $cfg
+if (-not $retention.KeepText)   { Write-Info 'HISTORY                    0 - the text of dictations is not kept' }
+elseif ($retention.Days -ge 1)  { Write-Info "HISTORY_TEXT_DAYS          $($retention.Days)" }
+elseif ($retention.Invalid)     { Write-Warn "HISTORY_TEXT_DAYS is not a number of days (1 or more), so all text is kept: $($retention.Invalid)" }
+else                            { Write-Info 'HISTORY_TEXT_DAYS          empty - text is kept until you clear it' }
 # Values withheld on purpose: both hold text the user wrote.
 if ($prompt)     { Write-Info 'INITIAL_PROMPT             set' }    else { Write-Info 'INITIAL_PROMPT             empty' }
 if ($suppressRx) { Write-Info 'SUPPRESS_REGEX             set' }    else { Write-Info 'SUPPRESS_REGEX             empty' }

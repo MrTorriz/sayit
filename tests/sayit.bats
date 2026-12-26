@@ -76,6 +76,7 @@ if (( $# )); then text="$1"; echo "argv" >> "$STUB_CTL/inject.argv"; else text=$
 printf '%s\n' "$text" >> "$STUB_CTL/inject.log"
 echo "inject" >> "$STUB_LOG"
 [[ -f "$STUB_CTL/inject.fail" ]] && exit 1
+[[ -f "$STUB_CTL/inject.exit" ]] && exit "$(cat "$STUB_CTL/inject.exit")"
 exit 0
 EOF
 
@@ -325,6 +326,49 @@ PYEOF
     [ "$status" -eq 0 ]
     grep -q "Injection failed" "$STUB_CTL/notify.log"
     [ "$(wc -l < "$HIST_FILE")" -eq 1 ]
+}
+
+@test "HISTORY=0 keeps the numbers of a dictation and not a word of it" {
+    printf 'HISTORY=0\n' > "$SANDBOX/.env"
+    printf 'helt hemligt diktat' > "$STUB_CTL/transcribe.text"
+    "$SAYIT" start
+    run "$SAYIT" stop
+    [ "$status" -eq 0 ]
+    [ "$(cat "$STUB_CTL/inject.log")" = "helt hemligt diktat" ]
+    python3 - "$HIST_FILE" <<'PYEOF'
+import json, sys
+d = json.loads(open(sys.argv[1]).readline())
+assert d["words"] == 3 and "seconds" in d and "latency" in d, d
+assert "text" not in d, d
+PYEOF
+    # Nor is it anywhere else that outlives the dictation.
+    run grep -rl "hemligt" "$XDG_RUNTIME_DIR" "$XDG_DATA_HOME"
+    [ -z "$output" ]
+}
+
+@test "HISTORY_TEXT_DAYS from .env applies as a dictation is written" {
+    printf 'HISTORY_TEXT_DAYS="30"\n' > "$SANDBOX/.env"
+    mkdir -p "$(dirname "$HIST_FILE")"
+    printf '{"time": "2020-01-01T10:00:00", "seconds": 1, "words": 2, "text": "gammal text"}\n' > "$HIST_FILE"
+    "$SAYIT" start
+    "$SAYIT" stop
+    [ "$(head -n 1 "$HIST_FILE")" = '{"time": "2020-01-01T10:00:00", "seconds": 1, "words": 2}' ]
+    [[ "$(tail -n 1 "$HIST_FILE")" == *'"text": "START FINAL'* ]]
+}
+
+@test "with HISTORY=0 a failed injection never points at a history without the text" {
+    printf 'HISTORY=0\n' > "$SANDBOX/.env"
+    echo 4 > "$STUB_CTL/inject.exit"
+    "$SAYIT" start
+    "$SAYIT" stop
+    grep -q "the text is on the clipboard" "$STUB_CTL/notify.log"
+    echo 1 > "$STUB_CTL/inject.exit"
+    "$SAYIT" start
+    "$SAYIT" stop
+    grep -q "Injection failed, and the text is not kept" "$STUB_CTL/notify.log"
+    run grep "sayit-history --inject" "$STUB_CTL/notify.log"
+    [ -z "$output" ]
+    [ "$(wc -l < "$HIST_FILE")" -eq 2 ]
 }
 
 @test "cancel discards the session without transcribing" {

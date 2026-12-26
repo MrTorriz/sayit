@@ -13,6 +13,7 @@ function New-SayitTranscriptionWorker {
             . "$Root\sayit.ps1" -Library
             . "$Root\lib\transcribe.ps1"
             . "$Root\lib\inject.ps1"
+            . "$Root\lib\history.ps1"
             Initialize-Injector
         }).AddArgument($script:WinRoot)
         [void]$shell.Invoke()

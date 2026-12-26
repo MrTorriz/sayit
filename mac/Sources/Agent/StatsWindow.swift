@@ -1292,11 +1292,17 @@ private struct HistoryList: View {
                                      + " · " + L(row.entry.words == 1 ? "%@ word" : "%@ words", row.entry.words.grouped)
                                      + " · \(Stats.duration(row.entry.seconds))")
                                     .font(st.font(10.5)).foregroundStyle(.secondary)
-                                Text(row.entry.text).font(st.font(13)).lineLimit(4).textSelection(.enabled)
+                                if row.entry.text.isEmpty {
+                                    Text("The text is not kept").font(st.font(13)).foregroundStyle(.tertiary)
+                                } else {
+                                    Text(row.entry.text).font(st.font(13)).lineLimit(4).textSelection(.enabled)
+                                }
                             }
                             Spacer(minLength: 8)
-                            Button(L(state.copied == row.id ? "Copied" : "Copy")) { copy(row) }
-                                .controlSize(.small)
+                            if !row.entry.text.isEmpty {
+                                Button(L(state.copied == row.id ? "Copied" : "Copy")) { copy(row) }
+                                    .controlSize(.small)
+                            }
                         }
                         .padding(.vertical, 4)
                         .listRowBackground(Color.clear)

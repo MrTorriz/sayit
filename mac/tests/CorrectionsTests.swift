@@ -44,6 +44,7 @@ enum CorrectionsTests {
         let dictations = ["Helt annan text om väder och vind.", dictated, "Kort."]
         check(Corrections.source(of: fixed, in: dictations) == 1, "the matching dictation is found")
         check(Corrections.source(of: "Något helt annat som inte sades", in: dictations) == nil, "no match, no source")
+        check(Corrections.source(of: "", in: ["", ""]) == nil, "a dictation without its text matches nothing")
         check(Corrections.similarity("a b c d", "a b c d") == 1, "the same text is fully alike")
 
         print("CorrectionsTests: \(checks - failures) of \(checks) checks passed")

@@ -8,6 +8,8 @@
 "Empty result" = "Inget resultat";
 "History write failed" = "Kunde inte spara i historiken";
 "Injection failed — recover with: sayit-history --inject" = "Inklistringen misslyckades – hämta texten med: sayit-history --inject";
+"Injection failed, and the text is not kept (HISTORY=0)" = "Inklistringen misslyckades, och texten sparas inte (HISTORY=0)";
+"Not pasted — the text is on the clipboard, paste it yourself" = "Inte inklistrat – texten ligger i urklipp, klistra in den själv";
 "No recording in progress" = "Ingen inspelning pågår";
 "Not pasted: Sayit needs the Accessibility permission — the text is on the clipboard, press Cmd+V" = "Inte inklistrat: Sayit behöver behörighet för Hjälpmedel – texten ligger i urklipp, tryck Cmd+V";
 "Recording cancelled — nothing injected" = "Inspelningen avbröts – inget klistrades in";
@@ -168,6 +170,7 @@
 "A year of dictation" = "Ett år av diktering";
 "%@ words, %d days with dictation" = "%@ ord, %d dagar med diktering";
 "Search the history" = "Sök i historiken";
+"The text is not kept" = "Texten är inte sparad";
 "Nothing in the history matches." = "Inget i historiken matchar.";
 "Copied" = "Kopierat";
 "The newest %d of %@ are shown. Search to find older ones." = "De %d senaste av %@ visas. Sök för att hitta äldre.";
@@ -197,6 +200,16 @@
 "Statistics" = "Statistik";
 "Typing speed to compare with" = "Skrivhastighet att jämföra med";
 "Daily word goal" = "Dagsmål i ord";
+"Keep the text of dictations" = "Spara diktatens text";
+"Forever" = "För alltid";
+"1 year" = "1 år";
+"Never" = "Aldrig";
+"HISTORY_TEXT_DAYS=\"%@\" is not a number of days, so all text is kept." = "HISTORY_TEXT_DAYS=\"%@\" är inte ett antal dagar, så all text sparas.";
+"After that only the numbers stay: when, how long, how many words and in which app. The statistics are the same. With Never, Paste Last Dictation and Learn From Selection have no text to work with, and a paste that fails cannot be recovered." = "Därefter finns bara siffrorna kvar: när, hur länge, hur många ord och i vilken app. Statistiken blir densamma. Med Aldrig har Klistra in senaste diktatet och Lär av markerad text ingen text att utgå från, och en inklistring som misslyckas går inte att rädda.";
+"Remove the text of %@ dictation?" = "Ta bort texten i %@ diktat?";
+"Remove the text of %@ dictations?" = "Ta bort texten i %@ diktat?";
+"It goes from the history at once and cannot be brought back." = "Den försvinner ur historiken direkt och går inte att få tillbaka.";
+"Remove Text" = "Ta bort text";
 "Microphone" = "Mikrofon";
 "Input" = "Ingång";
 "System default" = "Systemets standard";
@@ -273,6 +286,8 @@
 "Show History in Finder" = "Visa historiken i Finder";
 "Sayit notices when .env is edited by hand and applies it." = "Sayit märker när .env ändras för hand och tillämpar det.";
 "Learn From Selection…" = "Lär av markerad text…";
+"There is no text to compare with" = "Det finns ingen text att jämföra med";
+"The history does not keep the text of your dictations. One day is enough for this: choose it in Settings, under General." = "Historiken sparar inte diktatens text. En dag räcker för det här: välj det i Inställningar, under Allmänt.";
 "No text is selected" = "Ingen text är markerad";
 "Correct the text where Sayit pasted it, select it, and choose Learn From Selection again." = "Rätta texten där Sayit klistrade in den, markera den och välj Lär av markerad text igen.";
 "No dictation matches" = "Inget diktat stämmer";

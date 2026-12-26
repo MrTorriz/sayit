@@ -45,7 +45,7 @@ posting it.
 | High latency | Switch to the `small` model, or enable the daemon |
 | Text does not appear | On KWin, `wtype` fails because there is no virtual-keyboard protocol. Set up `ydotool.service` — see [Text injection](INSTALL-LINUX.md#text-injection-on-kwinwayland-ydotool) |
 | `Compositor does not support the virtual keyboard protocol` | You are on KWin/Wayland. Use the ydotool injection path |
-| "Injection failed" notification | `systemctl status ydotool` and `ls -l /run/.ydotool_socket` — the socket must be owned by your user. The text is recoverable with `sayit-history --inject` |
+| "Injection failed" notification | `systemctl status ydotool` and `ls -l /run/.ydotool_socket` — the socket must be owned by your user. The text is recoverable with `sayit-history --inject`; with `HISTORY=0` it is on the clipboard instead, and the notification says so |
 | `Model missing` from `sayit-transcribe` | Run `./install.sh`, or `./install.sh --skip-packages --skip-build` if only the model is missing |
 | whisper.cpp broken after an OS upgrade | `./install.sh --rebuild` |
 | No notifications | Install `libnotify`, which provides `notify-send` |
@@ -127,6 +127,8 @@ cat "$(getconf DARWIN_USER_TEMP_DIR)/sayit-last-error.log"    # error classes, n
 | Problem | Fix |
 | --- | --- |
 | A history entry looks cut off | The list view shortens long entries to an 80-character budget and marks the cut. `--copy N` / `-Copy N` gives you the full text |
+| The history says `(text not kept)`, or **Paste Last Dictation** is grey | `HISTORY_TEXT_DAYS` or `HISTORY=0` removed the text. It cannot be brought back, except from a backup of `history.jsonl`. See [How long text is kept](CONFIGURATION.md#how-long-text-is-kept) |
+| Old text is still in the history although `HISTORY_TEXT_DAYS` is set | Run `sayit-history --prune` (`-Prune`). It says so if the value is not a whole number of days, from 1 |
 | A dictation is missing from the history entirely | An empty transcription is not recorded. If VAD discarded every segment the run still succeeds with no output — see `VAD_MIN_SPEECH_MS` in [Configuration](CONFIGURATION.md#accuracy-vad-beam-search-initial-prompt-suppression) |
 | The end of a sentence is clipped | Raise `VAD_SPEECH_PAD_MS`. It is the only one of the four VAD settings that lengthens the tail |
 | The `mark` or `wave` meter stops after two minutes (Linux) | Those two OSD styles have a 120 s safety cap. The default `overlay` style has none and ends with its capture stream |

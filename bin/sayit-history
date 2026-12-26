@@ -9,15 +9,22 @@
 #   sayit-history --copy N     # copy entry N to the clipboard (wl-copy/pbcopy)
 #   sayit-history --inject N   # re-inject entry N into the focused window
 #                              # (N may be "last" for --copy and --inject)
+#   sayit-history --prune      # remove the text HISTORY_TEXT_DAYS or HISTORY=0
+#                              # says not to keep, now
 #   sayit-history --clear      # empty the history file
+#
+# Retention: HISTORY_TEXT_DAYS and HISTORY in .env say how long the text of a
+# dictation is kept (bin/sayit-history-store). Every run applies them first,
+# as every dictation does. An entry without its text is still listed and
+# counted, but has nothing for --copy and --inject.
 #
 # Numbering: the listing shows each entry's absolute line number in the history
 # file, so the same N works directly with --copy and --inject.
 #
 # Data source:
 #   $XDG_DATA_HOME/sayit/history.jsonl (default ~/.local/share/...)
-#   One JSON line per entry: {time, seconds, words, text}, and on macOS
-#   latency and app as well (unused here)
+#   One JSON line per entry: {time, seconds, words, text}, the text only while
+#   it is kept, and on macOS latency and app as well (unused here)
 #
 # Exit codes:
 #   0  Success (including "Empty history")
@@ -35,6 +42,22 @@ HIST="${XDG_DATA_HOME:-$HOME/.local/share}/sayit/history.jsonl"
 mkdir -p "$(dirname "$HIST")"
 touch "$HIST"
 
+# The store does all the writing, under a lock.
+store() {
+    HISTORY="${HISTORY:-1}" HISTORY_TEXT_DAYS="${HISTORY_TEXT_DAYS:-}" \
+        "$REPO_ROOT/bin/sayit-history-store" "$@"
+}
+
+# Is there anything to apply? A value that is neither a number of days nor
+# empty removes nothing, which has to be said: the text is still there.
+retention=""
+case "$(store policy)" in
+    all) ;;
+    invalid)
+        echo "Warning: HISTORY_TEXT_DAYS=${HISTORY_TEXT_DAYS:-} is not a number of days (1 or more); all text is kept" >&2 ;;
+    *) retention=1 ;;
+esac
+
 # Extract the text field of the entry at absolute line N; error if missing.
 # A malformed line yields a clean one-line error instead of a traceback.
 entry_text() {
@@ -50,12 +73,20 @@ entry_text() {
     printf '%s' "$line" | python3 -c '
 import json, sys
 try:
-    print(json.loads(sys.stdin.read())["text"])
-except (ValueError, KeyError, TypeError):
-    print("Corrupt entry on line " + sys.argv[1], file=sys.stderr)
-    sys.exit(1)
+    entry = json.loads(sys.stdin.read())
+except ValueError:
+    entry = None
+if not isinstance(entry, dict):
+    sys.exit("Corrupt entry on line " + sys.argv[1])
+if not isinstance(entry.get("text"), str):
+    sys.exit("The text on line " + sys.argv[1] + " is not kept (HISTORY, HISTORY_TEXT_DAYS)")
+print(entry["text"])
 ' "$n"
 }
+
+if [[ -n "$retention" && "${1:-}" != --clear && "${1:-}" != --prune ]]; then
+    store prune >/dev/null || echo "Warning: the text past its time was not removed" >&2
+fi
 
 case "${1:-}" in
     --stat)
@@ -155,8 +186,20 @@ EOF
         printf '%s' "$TEXT" | "$REPO_ROOT/bin/sayit-inject"
         ;;
     --clear)
-        : > "$HIST"
+        store clear
         echo "History cleared"
+        ;;
+    --prune)
+        if [[ -z "$retention" ]]; then
+            echo "Nothing to remove: all text is kept (HISTORY, HISTORY_TEXT_DAYS)"
+            exit 0
+        fi
+        removed=$(store prune)
+        if [[ "$removed" == 1 ]]; then
+            echo "Text removed from 1 entry"
+        else
+            echo "Text removed from $removed entries"
+        fi
         ;;
     *)
         if [[ ! -s "$HIST" ]]; then echo "Empty history"; exit 0; fi
@@ -191,7 +234,7 @@ for i, line in enumerate(lines[start:], start + 1):
     # The ellipsis matters: without it a cut entry is indistinguishable from
     # one that genuinely ended there, and --copy/--inject would hand back
     # more text than the listing showed.
-    raw = str(d.get("text", ""))
+    raw = str(d.get("text", "(text not kept)"))
     text = raw if len(raw) <= 80 else raw[:79] + "\u2026"
     print(f"{i:3} [{time_}] ({words} words) {text}")
 if bad:

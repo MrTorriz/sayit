@@ -36,7 +36,7 @@ flowchart LR
 |---|---|
 | **Model handling** | The base engine uses pinned whisper.cpp, GGML Whisper and Silero VAD. Linux and Windows can substitute the OpenVINO server; macOS runs whisper.cpp on Metal. Every platform uses the local daemon first and `whisper-cli` on HTTP/transport failure; an empty successful response is final |
 | **Wordlist format** | `original<TAB>replacement`; rules sorted by original length descending, applied sequentially and globally, case-insensitive on Unicode word boundaries, originals treated as literal strings rather than regexes |
-| **History format** | `history.jsonl`, one JSON object per line: `time` (local ISO-8601 to seconds), `seconds`, `words`, `text`. Same field names, order and types, so a history file is portable between the platforms. macOS may add `latency` (seconds from release to paste, when the paste succeeded) and `app` (the app in front); readers ignore fields they do not know |
+| **History format** | `history.jsonl`, one JSON object per line: `time` (local ISO-8601 to seconds), `seconds`, `words`, `text` — the last only while `HISTORY_TEXT_DAYS` and `HISTORY` keep it. Same field names, order and types, so a history file is portable between the platforms. macOS may add `latency` (seconds from release to paste, when the paste succeeded) and `app` (the app in front); readers ignore fields they do not know |
 | **Settings** | One `.env` from one `.env.example`. A setting that exists on more than one platform has the same name and the same meaning; the file carries a clearly marked Windows section and a macOS section at the end. `Sayit.app` deliberately reads the Windows names for the trigger and the indicator |
 | **Diagnostics discipline** | A separate read-only `doctor` command on each platform; error logs record error *classes*, never dictated text; profiling records timings, never text |
 | **Documentation and identity** | Shared documentation and logo. Every platform shows the same voice wave while recording (21 bars, tallest in the middle, from the shared `VOICE_*` constants) without a lamp or wordmark; Windows also omits the outline. Optional resident views retain the lamp and wordmark. `docs/check-geometry.py` checks the Windows and macOS copies of the shared geometry against the Linux overlay; `docs/build-logo.py` generates the logo from the resident design |
@@ -133,8 +133,9 @@ sequenceDiagram
 | `sayit-inject` | Text delivery with a fallback chain per compositor, clipboard hygiene |
 | `sayit-indicator` | Persistent recording indicator (notification-based, safe fallbacks) |
 | `sayit-meter` | Live voice meter: picks a style, owns the capture stream and its cleanup; feedback only |
-| `sayit-overlay` | The overlay style — sayit's own click-through pill, drawn through layer-shell (the one Python script). `--resident` keeps it up for the whole session |
+| `sayit-overlay` | The overlay style — sayit's own click-through pill, drawn through layer-shell (Python, for the bindings). `--resident` keeps it up for the whole session |
 | `sayit-history` | Read side of `history.jsonl`: listing, stats, re-inject; corrupt-line tolerant |
+| `sayit-history-store` | The one writer of `history.jsonl`: appends, clears, and removes text past `HISTORY_TEXT_DAYS` or `HISTORY=0`, all under a lock (Python, for the lock) |
 | `sayit-learn` | Write side of the wordlist: add/undo/list with dedup |
 
 ### Runtime state
@@ -152,7 +153,7 @@ logout); only history and the wordlist persist.
 | `$XDG_RUNTIME_DIR/sayit.meter` | PID of the running meter — identity-checked against its command line before it is ever signalled |
 | `$XDG_RUNTIME_DIR/sayit-last-error.log` | Error classes from failed stages (never dictated text) |
 | `$XDG_RUNTIME_DIR/sayit-profile.csv` | Per-stage timestamps when `SAYIT_PROFILE=1` (timing data only) |
-| `$XDG_DATA_HOME/sayit/history.jsonl` | One JSON object per dictation |
+| `$XDG_DATA_HOME/sayit/history.jsonl` | One JSON object per dictation. `history.jsonl.lock` beside it is empty: every writer holds it. `history.jsonl.tmp` exists only while text is being removed |
 | `$XDG_CONFIG_HOME/sayit/wordlist.tsv` | User vocabulary, grown by `sayit-learn` |
 | `$XDG_RUNTIME_DIR/sayit.overlay` | FIFO a resident overlay reads its audio from; `sayit-meter` writes the capture stream here instead of starting a second pill |
 | `$XDG_RUNTIME_DIR/sayit.overlay.pid` | PID of the resident overlay — identity-checked before it is written to or signalled |
@@ -229,6 +230,7 @@ sequenceDiagram
 |---|---|
 | `lib\common.ps1` | Paths, `.env` reader, UTF-8 file IO without a BOM, stage profiling, the wordlist engine, the C# source merger, the error log |
 | `lib\inject.ps1` | The injection decision: elevated-target check, method by length, clipboard fallback |
+| `lib\history.ps1` | The one writer of `history.jsonl`, with the rules of `bin/sayit-history-store`: appends, clears, and removes text past `HISTORY_TEXT_DAYS` or `HISTORY=0`, all under a named mutex |
 | `lib\transcribe.ps1` | The transcription itself: the daemon request, the CLI fallback, token cleanup and the wordlist call — dot-sourced so no second PowerShell is spawned |
 | `lib\Recorder.cs` | `waveIn` capture, the RIFF writer, peak tracking and level publishing, device enumeration and resolution |
 | `lib\WarmCapture.cs` | Per-recording native thread in the trigger host, with ready, stop and completion events |
@@ -244,6 +246,14 @@ two must be compiled together; `Merge-CSharpSources` hoists every `using`
 directive to the top before concatenating, because the naive concatenation is
 invalid C#. CI compiles the helpers for exactly this reason: a syntax error
 in them would otherwise only surface on a user's machine.
+
+Removing old text rewrites the history, so a dictation appended in between would
+be lost with the old file. That is why there is one writer per platform and a
+lock around it. The new file is written beside the old one, flushed, given its
+permissions and renamed over it (`File.Replace` on Windows), so a crash leaves
+the whole old file or the whole new one; a copy left by a killed run is removed
+by the next writer. Lines are never removed, because their numbers are how
+`--copy` and `--inject` name an entry.
 
 ### Runtime state
 
@@ -334,7 +344,7 @@ sequenceDiagram
 | `mac/Sources/Agent/Trigger.swift` | The event tap: one or two triggers, the three modes, Escape, the modifier rule, Record, the own-event signature |
 | `mac/Sources/Agent/Pill.swift` | The pill's two lifetimes, its position file and its animation |
 | `mac/Sources/Agent/Runner.swift` | Spawns `bin/sayit`; a stop waits for its start to have exited |
-| `mac/Sources/Agent/Stats.swift` | The Statistics window's numbers from `history.jsonl`: totals, bars per hour, day or week, streaks, the year calendar. Foundation only, unit-tested |
+| `mac/Sources/Agent/Stats.swift` | The Statistics window's numbers from `history.jsonl`: totals, bars per hour, day or week, streaks, the year calendar. Also `HISTORY_TEXT_DAYS` and `HISTORY` as the app reads them. Foundation only, unit-tested |
 | `mac/Sources/Agent/StatsWindow.swift` | The Statistics window itself (SwiftUI): overview and searchable history. Reads the history while open, keeps nothing once closed |
 | `mac/Sources/Agent/SettingsWindow.swift` | The Settings window (SwiftUI): six tabs, each control writing its setting to `.env` |
 | `mac/Sources/Agent/EnvFile.swift` | Writes a setting into `.env` in place, keeping comments, `export` and the file's permissions |

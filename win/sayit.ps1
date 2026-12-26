@@ -334,18 +334,31 @@ function Stop-Recording {
     # Delivery is allowed to fail. The history entry written below is then the
     # only remaining record of what was said, so a failure here must not take it
     # down as well.
+    if (-not (Test-Path Function:\Add-HistoryEntry)) { . "$PSScriptRoot\lib\history.ps1" }
+    $retention = Get-HistoryRetention -Env $cfg
+    $delivery = 1
     try {
         if (-not (Test-Path Function:\Invoke-TextInjection)) { . "$PSScriptRoot\lib\inject.ps1" }
         $threshold = [int](Get-Setting -Env $cfg -Name 'INJECT_CLIPBOARD_THRESHOLD' -Default '100')
         $method    = Get-Setting -Env $cfg -Name 'INJECT_METHOD' -Default 'auto'
-        Invoke-TextInjection -Text $text -Threshold $threshold -Method $method | Out-Null
+        $delivery = Invoke-TextInjection -Text $text -Threshold $threshold -Method $method
     } catch {
         Write-SayitError "stop: inject failed ($($_.Exception.Message))"
+    }
+    # With HISTORY=0 there is no such record, so the clipboard gets one more,
+    # longer try. Only through the injector, whose marks keep the text out of
+    # Win+V and off the user's other devices.
+    if ($delivery -eq 1 -and -not $retention.KeepText) {
+        $left = $false
+        try { $left = [Sayit.Injector]::SetClipboard($text, 20) } catch { }
+        if ($left) { Write-SayitError 'stop: not delivered, text left on the clipboard' }
+        else { Write-SayitError 'stop: not delivered, and HISTORY=0 keeps no text to recover' }
     }
     Write-Mark 'inject.end'
 
     # history.jsonl: same field names, order and types as the Linux side, so a
-    # history file is portable between the two.
+    # history file is portable between the two. HISTORY=0 leaves the text out,
+    # and HISTORY_TEXT_DAYS removes it from entries past their time.
     #
     # Invariant formatting again: ':' in a custom date format is the culture's
     # time separator rather than a literal, and fourteen cultures render it as a
@@ -360,7 +373,7 @@ function Stop-Recording {
         words   = $words
         text    = $text
     }
-    Add-Utf8Line -Path $historyFile -Line ($entry | ConvertTo-Json -Compress)
+    Add-HistoryEntry -Path $historyFile -Entry $entry -Retention $retention
     Write-Mark 'history.done'
     return 0
 }

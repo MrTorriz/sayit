@@ -170,7 +170,7 @@ EOF
         log "Created the local signing identity \"$SIGN_NAME\" ($SIGN_KEYCHAIN)"
     fi
     security unlock-keychain -p "" "$SIGN_KEYCHAIN" 2>/dev/null &&
-        security find-identity -p codesigning "$SIGN_KEYCHAIN" 2>/dev/null | grep -qF "\"$SIGN_NAME\""
+        grep -qF "\"$SIGN_NAME\"" < <(security find-identity -p codesigning "$SIGN_KEYCHAIN" 2>/dev/null)
 }
 
 SIGN_ARGS=()

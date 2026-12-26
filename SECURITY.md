@@ -44,7 +44,13 @@ details in the issue.
   against pinned sha256 checksums; `win\install.ps1` prints the sha256 of the
   models you supplied so you can check them yourself.
 - Dictated text is stored in plain text in `history.jsonl` and kept until you
-  clear it. See the history sections in the
+  clear it, unless you say otherwise: `HISTORY_TEXT_DAYS` removes the text
+  after that many days and `HISTORY=0` never writes it. Time, length, word
+  count and, on macOS, the app's name stay either way. Text is removed at the
+  next dictation or `sayit-history` command, not on the hour, and backups made
+  before that still hold it. See
+  [How long text is kept](docs/CONFIGURATION.md#how-long-text-is-kept), the
+  history sections in the
   [Linux guide](docs/INSTALL-LINUX.md#history-and-statistics) and
   [Windows guide](docs/INSTALL-WINDOWS.md#history-and-statistics) for usage,
   and [runtime state](docs/ARCHITECTURE.md#runtime-state) for storage paths.
