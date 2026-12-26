@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 2026-12-26 (v1.1.0)
 
 - Choose how long the text of a dictation is kept, on all three platforms.
   `HISTORY_TEXT_DAYS=30` removes the text from `history.jsonl` after 30 days,
