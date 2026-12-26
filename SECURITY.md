@@ -43,11 +43,11 @@ details in the issue.
   `install.sh`, on Linux and macOS, additionally verifies model downloads
   against pinned sha256 checksums; `win\install.ps1` prints the sha256 of the
   models you supplied so you can check them yourself.
-- Dictated text is stored in plain text in `history.jsonl` and kept until you
-  clear it, unless you say otherwise: `HISTORY_TEXT_DAYS` removes the text
-  after that many days and `HISTORY=0` never writes it. Time, length, word
-  count and, on macOS, the app's name stay either way. Text is removed at the
-  next dictation or `sayit-history` command, not on the hour, and backups made
+- Dictated text is stored in plain text in `history.jsonl`, on Linux and macOS
+  readable by your user only (mode 0600), and kept until you clear it, unless
+  you say otherwise: `HISTORY_TEXT_DAYS` removes the text after that many days
+  and `HISTORY=0` never writes it. Time, length, word count and, on macOS, the
+  app's name stay either way. Text is removed at the next dictation or `sayit-history` command, not on the hour, and backups made
   before that still hold it. See
   [How long text is kept](docs/CONFIGURATION.md#how-long-text-is-kept), the
   history sections in the

@@ -361,16 +361,25 @@ append() {
     [ ! -e "$BATS_TEST_TMPDIR/injected" ]
 }
 
-@test "pruning keeps the file's permissions and leaves no copy behind" {
+@test "the history is its owner's alone, whoever writes it and however it was" {
+    local others="history.jsonl history.jsonl.lock "
+    umask 022
+    "$HISTORY"                           # creates it
+    [ "$(mode_of "$HIST_FILE")" = "0o600" ]
+    rm "$HIST_FILE"
+    append "text"                        # so does a dictation
+    [ "$(mode_of "$HIST_FILE")" = "0o600" ]
+    chmod 644 "$HIST_FILE"
+    append "text"
+    [ "$(mode_of "$HIST_FILE")" = "0o600" ]
+    chmod 644 "$HIST_FILE"
+    "$HISTORY"
+    [ "$(mode_of "$HIST_FILE")" = "0o600" ]
     add_entry "$(ago 9)" 1 1 "old"
     settings 'HISTORY_TEXT_DAYS=7'
-    for mode in 600 640 644; do
-        add_entry "$(ago 9)" 1 1 "old again"
-        chmod "$mode" "$HIST_FILE"
-        "$HISTORY" --prune
-        [ "$(mode_of "$HIST_FILE")" = "0o$mode" ]
-    done
-    [ "$(ls -A "$(dirname "$HIST_FILE")" | sort | tr '\n' ' ')" = "history.jsonl history.jsonl.lock " ]
+    "$HISTORY" --prune
+    [ "$(mode_of "$HIST_FILE")" = "0o600" ]
+    [ "$(ls -A "$(dirname "$HIST_FILE")" | sort | tr '\n' ' ')" = "$others" ]
 }
 
 @test "a copy left by a killed pruning is removed by the next writer" {

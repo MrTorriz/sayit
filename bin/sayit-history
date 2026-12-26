@@ -40,7 +40,9 @@ TYPING_WPM="${TYPING_WPM:-40}"
 
 HIST="${XDG_DATA_HOME:-$HOME/.local/share}/sayit/history.jsonl"
 mkdir -p "$(dirname "$HIST")"
-touch "$HIST"
+# Dictated text is private: 0600, also for a file older versions created wider.
+(umask 077; touch "$HIST")
+chmod 600 "$HIST" 2>/dev/null || true
 
 # The store does all the writing, under a lock.
 store() {
