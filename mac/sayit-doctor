@@ -127,7 +127,7 @@ if [[ -n "$HELPERS" ]]; then ok "helpers: $HELPERS"; else fail "Sayit.app missin
 
 STATUS="$RUN_DIR/sayit.agent"
 agent_pid=$(sed -n 's/^pid=//p' "$STATUS" 2>/dev/null || true)
-if [[ "$agent_pid" =~ ^[0-9]+$ ]] && ps -o command= -p "$agent_pid" 2>/dev/null | grep -q 'Sayit.app'; then
+if [[ "$agent_pid" =~ ^[0-9]+$ ]] && grep -q 'Sayit.app' < <(ps -o command= -p "$agent_pid" 2>/dev/null); then
     field() { sed -n "s/^$1=//p" "$STATUS"; }
     if [[ "$(field accessibility)" == yes && "$(field event_tap)" == yes ]]; then
         ok "Accessibility allowed; the trigger is listening"
@@ -198,7 +198,7 @@ fi
 section "State"
 if [[ -f "$RUN_DIR/sayit.session" ]]; then
     IFS=$'\t' read -r spid swav _ < "$RUN_DIR/sayit.session" || true
-    if [[ "${spid:-}" =~ ^[0-9]+$ ]] && ps -o command= -p "$spid" 2>/dev/null | grep -qF -- "${swav:-/nonexistent}"; then
+    if [[ "${spid:-}" =~ ^[0-9]+$ ]] && grep -qF -- "${swav:-/nonexistent}" < <(ps -o command= -p "$spid" 2>/dev/null); then
         info "a recording is in progress (pid $spid)"
     else
         warn "stale session file from an aborted recording: $RUN_DIR/sayit.session"
