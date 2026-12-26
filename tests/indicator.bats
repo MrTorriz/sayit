@@ -4,6 +4,8 @@
 # sayit-meter is a stub, and notify-send/gdbus are PATH stubs; no real
 # notification, OSD or microphone is touched.
 
+load helpers
+
 setup() {
     # The Linux code path on any host: the scripts branch on OSTYPE, which
     # bash takes from the environment. tests/mac.bats covers macOS.
@@ -159,7 +161,7 @@ teardown() {
     [ "$status" -eq 0 ]
     [ ! -f "$METER_PID_FILE" ]
     sleep 0.3
-    ! kill -0 "$mpid" 2>/dev/null
+    refute kill -0 "$mpid" 2>/dev/null
     grep -q "meter-stop" "$STUB_CTL/calls.log"
 }
 
@@ -167,18 +169,19 @@ teardown() {
     RECORDING_METER=0 run "$INDICATOR" show
     [ "$status" -eq 0 ]
     [ ! -f "$METER_PID_FILE" ]
-    ! grep -q "meter-start" "$STUB_CTL/calls.log" 2>/dev/null
+    refute grep -q "meter-start" "$STUB_CTL/calls.log" 2>/dev/null
     grep -q "notify-send" "$STUB_CTL/calls.log"
 }
 
 @test "show twice keeps exactly one meter running" {
+    [[ -d /proc ]] || skip "show identifies the old meter through /proc, which this host lacks"
     "$INDICATOR" show
     first=$(cat "$METER_PID_FILE")
     "$INDICATOR" show
     second=$(cat "$METER_PID_FILE")
     [ "$first" != "$second" ]
     sleep 0.3
-    ! kill -0 "$first" 2>/dev/null
+    refute kill -0 "$first" 2>/dev/null
     kill -0 "$second"
 }
 

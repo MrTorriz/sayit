@@ -3,6 +3,8 @@
 # wtype, xdotool) is a PATH stub — no compositor, clipboard or input device
 # is touched. Clipboard state is simulated with files in the control dir.
 
+load helpers
+
 setup() {
     # The Linux code path on any host: the scripts branch on OSTYPE, which
     # bash takes from the environment. tests/mac.bats covers macOS. On a Mac
@@ -134,7 +136,7 @@ break_stub() {
     sleep 0.4
     printf 'user selection' > "$STUB_CTL/primary"   # select inside the window
     sleep 1.2
-    ! grep -q "primary-clear" "$STUB_CTL/calls.log"
+    refute grep -q "primary-clear" "$STUB_CTL/calls.log"
     [ "$(cat "$STUB_CTL/primary")" = "user selection" ]
 }
 
@@ -143,7 +145,7 @@ break_stub() {
     CLIP_TYPES="image/png" run "$INJECT" "dictated text"
     [ "$status" -eq 0 ]
     # No wl-paste -n read of the image content may occur.
-    ! grep -q "wl-paste -n" "$STUB_CTL/calls.log"
+    refute grep -q "wl-paste -n" "$STUB_CTL/calls.log"
     sleep 1.4
     # The dictation stays on the clipboard; the image is not re-offered as text.
     [ "$(cat "$STUB_CTL/clipboard")" = "dictated text" ]
@@ -153,7 +155,7 @@ break_stub() {
     printf 'secret' > "$STUB_CTL/clipboard"
     CLIP_TYPES="text/plain;x-kde-passwordManagerHint" run "$INJECT" "dictated"
     [ "$status" -eq 0 ]
-    ! grep -q "wl-paste -n" "$STUB_CTL/calls.log"
+    refute grep -q "wl-paste -n" "$STUB_CTL/calls.log"
     sleep 1.4
     [ "$(cat "$STUB_CTL/clipboard")" = "dictated" ]
 }
@@ -198,7 +200,7 @@ break_stub() {
     [ "$status" -eq 0 ]
     grep -q copy-failed "$STUB_CTL/calls.log"
     grep -q 'ydotool key' "$STUB_CTL/calls.log"
-    ! grep -q 'ydotool type' "$STUB_CTL/calls.log"
+    refute grep -q 'ydotool type' "$STUB_CTL/calls.log"
     [ "$(cat "$STUB_CTL/primary")" = "Någonting är konstigt åäö" ]
 }
 
@@ -206,7 +208,7 @@ break_stub() {
     break_stub wl-copy wtype
     run "$INJECT" "Någonting är konstigt åäö"
     [ "$status" -eq 1 ]
-    ! grep -q 'ydotool type' "$STUB_CTL/calls.log"
+    refute grep -q 'ydotool type' "$STUB_CTL/calls.log"
     [[ "$output" == *sayit-history* ]]
 }
 

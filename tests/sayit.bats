@@ -5,6 +5,8 @@
 # by a stub, and all state lives in temporary XDG directories. No real
 # microphone, Bluetooth, clipboard, daemon or user data is ever touched.
 
+load helpers
+
 setup() {
     # The Linux code path on any host: the scripts branch on OSTYPE, which
     # bash takes from the environment. tests/mac.bats covers macOS.
@@ -139,7 +141,7 @@ session_wav() { cut -f2 "$SESSION"; }
     # call profile: that wrecks playback and captures the wrong mic.
     printf 'AUDIO_SOURCE="alsa_input.usb-Test_Mic-00.mono-fallback"\n' > "$SANDBOX/.env"
     "$SAYIT" start
-    ! grep -q "bt up" "$STUB_LOG"
+    refute grep -q "bt up" "$STUB_LOG"
     grep -q "indicator show alsa_input.usb-Test_Mic-00.mono-fallback" "$STUB_LOG"
     "$SAYIT" cancel
 }
@@ -315,7 +317,7 @@ PYEOF
     run "$SAYIT" stop
     [ "$status" -eq 0 ]
     grep -q "Transcription failed" "$STUB_CTL/notify.log"
-    ! grep -q "Empty result" "$STUB_CTL/notify.log"
+    refute grep -q "Empty result" "$STUB_CTL/notify.log"
     [ -s "$XDG_RUNTIME_DIR/sayit-last-error.log" ]
 }
 
@@ -378,7 +380,7 @@ PYEOF
     [ "$status" -eq 0 ]
     [ ! -f "$SESSION" ]
     [ ! -f "$wav" ]
-    ! grep -q "transcribe" "$STUB_LOG"
+    refute grep -q "transcribe" "$STUB_LOG"
     grep -q "bt down" "$STUB_LOG"
     grep -q "indicator hide" "$STUB_LOG"
     grep -q "cancelled" "$STUB_CTL/notify.log"
@@ -393,7 +395,7 @@ PYEOF
     wait "$start_job" 2>/dev/null || true
     [ "$status" -eq 0 ]
     [ ! -f "$SESSION" ]
-    ! grep -q "transcribe" "$STUB_LOG"
+    refute grep -q "transcribe" "$STUB_LOG"
     # No orphaned recorder may remain
     ! pgrep -f "$SANDBOX/bin/sayit-record" >/dev/null
 }

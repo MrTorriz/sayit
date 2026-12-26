@@ -7,6 +7,8 @@
 # called. No microphone, clipboard, keystroke, LaunchAgent or real .env is
 # ever touched. The few tests that need a host without /proc skip elsewhere.
 
+load helpers
+
 setup() {
     export OSTYPE=darwin27
     unset AUDIO_SOURCE MAX_RECORD_SECONDS INJECT_METHOD RECORDING_INDICATOR \
@@ -718,7 +720,7 @@ no_pieces_left() {
     [ "$(cat "$STATUS")" = "Recording cancelled — nothing injected" ]
     sleep 0.3
     # The last piece came after the cancel and was never sent.
-    ! grep -q '^three' "$STUB_CTL/part.log"
+    refute grep -q '^three' "$STUB_CTL/part.log"
     [ ! -f "$STUB_CTL/transcribe.log" ]
     [ ! -f "$STUB_CTL/paste.stdin" ]
     no_pieces_left
