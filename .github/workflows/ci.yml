@@ -16,6 +16,10 @@ on:
     branches: [main]
   pull_request:
 
+# Changing this also means changing the two checksums below.
+env:
+  SHELLCHECK_VERSION: v0.11.0
+
 jobs:
   lint:
     runs-on: ubuntu-latest
@@ -32,6 +36,17 @@ jobs:
               *) echo "no known interpreter: $f" >&2; exit 1 ;;
             esac
           done
+
+      # Pinned: a new release can add warnings that fail unchanged scripts.
+      - name: Install shellcheck
+        run: |
+          file=shellcheck-$SHELLCHECK_VERSION.linux.x86_64.tar.gz
+          curl -fsSL --retry 3 -o "$RUNNER_TEMP/$file" \
+            "https://github.com/koalaman/shellcheck/releases/download/$SHELLCHECK_VERSION/$file"
+          echo "b7af85e41cc99489dcc21d66c6d5f3685138f06d34651e6d34b42ec6d54fe6f6  $RUNNER_TEMP/$file" | sha256sum -c -
+          tar -xzf "$RUNNER_TEMP/$file" -C "$RUNNER_TEMP"
+          echo "$RUNNER_TEMP/shellcheck-$SHELLCHECK_VERSION" >> "$GITHUB_PATH"
+
       - name: shellcheck
         run: |
           scripts=()
@@ -75,8 +90,18 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       # bash 5 too: the scripts need it, and the system's /bin/bash is 3.2.
-      - name: Install bash, bats and shellcheck
-        run: brew install bash bats-core shellcheck
+      - name: Install bash and bats
+        run: brew install bash bats-core
+
+      # Pinned: a new release can add warnings that fail unchanged scripts.
+      - name: Install shellcheck
+        run: |
+          file=shellcheck-$SHELLCHECK_VERSION.darwin.aarch64.tar.gz
+          curl -fsSL --retry 3 -o "$RUNNER_TEMP/$file" \
+            "https://github.com/koalaman/shellcheck/releases/download/$SHELLCHECK_VERSION/$file"
+          echo "339b930feb1ea764467013cc1f72d09cd6b869ebf1013296ba9055ab2ffbd26f  $RUNNER_TEMP/$file" | shasum -a 256 -c -
+          tar -xzf "$RUNNER_TEMP/$file" -C "$RUNNER_TEMP"
+          echo "$RUNNER_TEMP/shellcheck-$SHELLCHECK_VERSION" >> "$GITHUB_PATH"
 
       - name: Syntax check and shellcheck
         run: |
